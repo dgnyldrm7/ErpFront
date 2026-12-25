@@ -78,9 +78,9 @@ const ERP_MODULES: ErpModuleCard[] = [
       "Sipariş, Kanban panosu, numune, evrak üretimi ve İBKB/DAB operasyonlarını yönetin.",
     status: "active",
     href: "/",
-    screenCount: "9 ekran",
+    screenCount: "10 ekran",
     lastUpdate: "Güncel",
-    highlights: ["Kanban", "Siparişler", "Evrak & İBKB"],
+    highlights: ["Kanban", "Siparişler", "Ürün & İBKB"],
   },
   {
     id: "purchasing",

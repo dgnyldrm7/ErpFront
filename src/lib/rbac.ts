@@ -40,6 +40,7 @@ export function canAccessAnyExport(user: CurrentUserDto | null): boolean {
     PERMISSIONS.ExportOrdersView,
     PERMISSIONS.ExportCustomersView,
     PERMISSIONS.ExportLogisticsView,
+    PERMISSIONS.ExportProductsView,
     PERMISSIONS.ExportStocksView,
     PERMISSIONS.ExportSamplesView,
     PERMISSIONS.ExportIbkbView,
@@ -60,6 +61,7 @@ export function getFirstExportRoute(user: CurrentUserDto | null): string | null 
   if (can(user, PERMISSIONS.ExportCustomersView)) return "/export/customers";
   if (can(user, PERMISSIONS.ExportSamplesView)) return "/export/samples";
   if (can(user, PERMISSIONS.ExportLogisticsView)) return "/export/logistics";
+  if (can(user, PERMISSIONS.ExportProductsView)) return "/export/products";
   if (can(user, PERMISSIONS.ExportStocksView)) return "/export/supplier-stocks";
   if (can(user, PERMISSIONS.ExportIbkbView)) return "/export/ibkb";
   if (can(user, PERMISSIONS.ExportFinanceView)) return "/export/exchange-rates";

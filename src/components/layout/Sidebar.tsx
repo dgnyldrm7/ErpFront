@@ -95,6 +95,13 @@ export function Sidebar({
         visible: can(PERMISSIONS.ExportLogisticsView),
       },
       {
+        id: "export-products",
+        label: "Ürün Kataloğu",
+        icon: "pi pi-tags",
+        href: "/export/products",
+        visible: can(PERMISSIONS.ExportProductsView),
+      },
+      {
         id: "export-stocks",
         label: "Tedarikçi Stokları",
         icon: "pi pi-warehouse",

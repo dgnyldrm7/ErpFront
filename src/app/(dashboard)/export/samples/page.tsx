@@ -20,6 +20,7 @@ import { FormField } from "@/components/shared/FormField";
 import { QueryErrorState } from "@/components/shared/QueryErrorState";
 import { useAuth } from "@/features/auth/AuthContext";
 import { getCustomers } from "@/features/export/customers/api";
+import { getProductsLookup } from "@/features/export/products/api";
 import {
   convertSampleToOrder,
   createSample,
@@ -57,6 +58,7 @@ import type {
 
 const EMPTY_FORM: CreateExportSampleRequest = {
   customerId: "",
+  exportProductId: null,
   productDescription: "",
   fabricOrMaterial: "",
   color: "",
@@ -76,6 +78,7 @@ function SamplesContent() {
   const { can } = useAuth();
   const canManage = can(PERMISSIONS.ExportSamplesManage);
   const canConvert = canManage && can(PERMISSIONS.ExportOrdersCreate);
+  const canViewProducts = can(PERMISSIONS.ExportProductsView);
 
   const [page, setPage] = useState(0);
   const [rows, setRows] = useState(20);
@@ -119,6 +122,17 @@ function SamplesContent() {
     queryKey: ["export", "customers", "dropdown"],
     queryFn: () => getCustomers({ pageNumber: 1, pageSize: 200 }),
   });
+
+  const productsLookupQuery = useQuery({
+    queryKey: ["export", "products", "lookup"],
+    queryFn: () => getProductsLookup({ onlyActive: true }),
+    enabled: drawerOpen && canViewProducts,
+  });
+
+  const productOptions = (productsLookupQuery.data ?? []).map((p) => ({
+    label: `${p.productCode} — ${p.name}`,
+    value: p.id,
+  }));
 
   const samplesQuery = useQuery({
     queryKey: [
@@ -230,9 +244,12 @@ function SamplesContent() {
     setErrors({});
     saveMutation.mutate({
       ...payload,
+      exportProductId: payload.exportProductId || null,
+      productDescription: payload.productDescription?.trim() || null,
       fabricOrMaterial: payload.fabricOrMaterial || null,
       color: payload.color || null,
       size: payload.size || null,
+      unit: payload.unit?.trim() || null,
       courierCompany: payload.courierCompany || null,
       trackingNumber: payload.trackingNumber || null,
       notes: payload.notes || null,
@@ -508,6 +525,7 @@ function SamplesContent() {
                     setEditing(r);
                     setForm({
                       customerId: r.customerId,
+                      exportProductId: r.exportProductId,
                       productDescription: r.productDescription,
                       fabricOrMaterial: r.fabricOrMaterial ?? "",
                       color: r.color ?? "",
@@ -580,15 +598,53 @@ function SamplesContent() {
             </FormField>
           ) : null}
 
+          {canViewProducts ? (
+            <FormField
+              label="Ürün Kartı (Otomatik Doldur)"
+              htmlFor="sp-product"
+              hint="Seçildiğinde açıklama, kumaş, renk, ebat ve birim otomatik doldurulur."
+            >
+              <Dropdown
+                inputId="sp-product"
+                value={form.exportProductId ?? null}
+                options={productOptions}
+                filter
+                showClear
+                onChange={(e) => {
+                  const id = (e.value as string) ?? null;
+                  const found = (productsLookupQuery.data ?? []).find(
+                    (p) => p.id === id,
+                  );
+                  setForm((prev) => ({
+                    ...prev,
+                    exportProductId: id,
+                    ...(found
+                      ? {
+                          productDescription: found.name,
+                          fabricOrMaterial:
+                            found.fabricOrMaterial ?? prev.fabricOrMaterial,
+                          color: found.color ?? prev.color,
+                          size: found.sizeOrWidth ?? prev.size,
+                          unit: found.defaultUnit || prev.unit,
+                        }
+                      : {}),
+                  }));
+                }}
+                placeholder="Ürün kartı seçin (opsiyonel)"
+                className="w-full"
+              />
+            </FormField>
+          ) : null}
+
           <FormField
             label="Ürün Açıklaması"
             htmlFor="sp-desc"
-            required
+            required={!form.exportProductId}
             error={errors.productDescription}
           >
             <InputText
               id="sp-desc"
-              value={form.productDescription}
+              value={form.productDescription ?? ""}
               onChange={(e) =>
                 setForm((p) => ({ ...p, productDescription: e.target.value }))
               }
@@ -647,10 +703,15 @@ function SamplesContent() {
                 inputClassName="w-full tabular-nums"
               />
             </FormField>
-            <FormField label="Birim" htmlFor="sp-unit" required>
+            <FormField
+              label="Birim"
+              htmlFor="sp-unit"
+              required={!form.exportProductId}
+              error={errors.unit}
+            >
               <InputText
                 id="sp-unit"
-                value={form.unit}
+                value={form.unit ?? ""}
                 onChange={(e) =>
                   setForm((p) => ({ ...p, unit: e.target.value }))
                 }

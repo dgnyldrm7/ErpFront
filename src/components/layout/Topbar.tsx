@@ -39,6 +39,7 @@ const ROUTE_LABELS: Record<string, string> = {
   "/export/samples": "Numuneler",
   "/export/customers": "Müşteriler",
   "/export/logistics": "Lojistik Kontakları",
+  "/export/products": "Ürün Kataloğu",
   "/export/supplier-stocks": "Tedarikçi Stokları",
   "/export/ibkb": "İBKB / DAB Takibi",
   "/export/exchange-rates": "TCMB Döviz Kurları",
@@ -199,6 +200,14 @@ export function Topbar({
           icon: "pi pi-truck",
           keywords: "lojistik nakliye konteyner",
           visible: can(PERMISSIONS.ExportLogisticsView),
+        },
+        {
+          label: "Ürün Kataloğu",
+          group: "İhracat",
+          href: "/export/products",
+          icon: "pi pi-tags",
+          keywords: "urun katalog kart gtip hs kod",
+          visible: can(PERMISSIONS.ExportProductsView),
         },
         {
           label: "Tedarikçi Stokları",

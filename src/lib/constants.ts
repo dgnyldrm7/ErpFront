@@ -33,6 +33,8 @@ export const PERMISSIONS = {
   ExportCustomersManage: "Export.Customers.Manage",
   ExportLogisticsView: "Export.Logistics.View",
   ExportLogisticsManage: "Export.Logistics.Manage",
+  ExportProductsView: "Export.Products.View",
+  ExportProductsManage: "Export.Products.Manage",
   ExportStocksView: "Export.Stocks.View",
   ExportStocksImport: "Export.Stocks.Import",
   ExportStocksManage: "Export.Stocks.Manage",

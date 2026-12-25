@@ -94,6 +94,7 @@ export type EndpointKey =
   | "auditLogs"
   | "exportCustomers"
   | "exportLogistics"
+  | "exportProducts"
   | "exportSupplierStocks"
   | "exportSamples"
   | "exportOrders"
@@ -330,6 +331,82 @@ export interface CreateLogisticsContactRequest {
 
 export type UpdateLogisticsContactRequest = CreateLogisticsContactRequest;
 
+// --- Export: Products (Ürün Kartı / Kataloğu) ---
+export interface ExportProductDto {
+  id: string;
+  productCode: string;
+  name: string;
+  description: string | null;
+  category: string | null;
+  hsCode: string | null;
+  originCountry: string;
+  fabricOrMaterial: string | null;
+  color: string | null;
+  sizeOrWidth: string | null;
+  defaultUnit: string;
+  defaultUnitPrice: number;
+  defaultUnitCost: number;
+  defaultCurrency: CurrencyType;
+  unitNetWeightKg: number | null;
+  defaultSupplierName: string | null;
+  isActive: boolean;
+  notes: string | null;
+  createdAt: string;
+  updatedAt: string | null;
+}
+
+export interface ExportProductLookupDto {
+  id: string;
+  productCode: string;
+  name: string;
+  hsCode: string | null;
+  originCountry: string;
+  fabricOrMaterial: string | null;
+  color: string | null;
+  sizeOrWidth: string | null;
+  defaultUnit: string;
+  defaultUnitPrice: number;
+  defaultUnitCost: number;
+  defaultCurrency: CurrencyType;
+}
+
+export interface CreateExportProductRequest {
+  productCode?: string | null; // boşsa PRD-YYYY-0001 otomatik üretilir
+  name: string;
+  description?: string | null;
+  category?: string | null;
+  hsCode?: string | null;
+  originCountry?: string | null; // default: "Made in Turkey"
+  fabricOrMaterial?: string | null;
+  color?: string | null;
+  sizeOrWidth?: string | null;
+  defaultUnit: string;
+  defaultUnitPrice: number;
+  defaultUnitCost: number;
+  defaultCurrency: CurrencyType;
+  unitNetWeightKg?: number | null;
+  defaultSupplierName?: string | null;
+  isActive?: boolean;
+  notes?: string | null;
+}
+
+export interface UpdateExportProductRequest
+  extends Omit<CreateExportProductRequest, "productCode" | "isActive"> {
+  productCode: string;
+  isActive: boolean;
+}
+
+export interface ToggleExportProductStatusRequest {
+  isActive: boolean;
+}
+
+export interface ExportProductFilterRequest extends PagedRequest {
+  category?: string;
+  supplierName?: string;
+  hsCode?: string;
+  isActive?: boolean;
+}
+
 // --- Export: Supplier Stocks ---
 export interface SupplierStockImportDto {
   id: string;
@@ -408,6 +485,7 @@ export interface ExportSampleDto {
   sampleCode: string;
   customerId: string;
   customerName: string;
+  exportProductId: string | null;
   productDescription: string;
   fabricOrMaterial: string | null;
   color: string | null;
@@ -425,12 +503,13 @@ export interface ExportSampleDto {
 
 export interface CreateExportSampleRequest {
   customerId: string;
-  productDescription: string;
+  exportProductId?: string | null; // seçilirse boş bırakılan alanlar ürün kartından otomatik dolar
+  productDescription?: string | null;
   fabricOrMaterial?: string | null;
   color?: string | null;
   size?: string | null;
   quantity: number;
-  unit: string;
+  unit?: string | null;
   courierCompany?: string | null;
   trackingNumber?: string | null;
   sentDate?: string | null;
@@ -465,6 +544,7 @@ export interface ExportSampleFilterRequest extends PagedRequest {
 // --- Export: Orders, Packing, Notes, Shipment & Kanban ---
 export interface ExportOrderItemDto {
   id: string;
+  exportProductId: string | null;
   productCode: string | null;
   description: string;
   hsCode: string | null;
@@ -480,14 +560,15 @@ export interface ExportOrderItemDto {
 }
 
 export interface UpsertExportOrderItemRequest {
+  exportProductId?: string | null; // seçilirse boş/0 alanlar ürün kartından otomatik dolar
   productCode?: string | null;
-  description: string;
+  description?: string | null;
   hsCode?: string | null;
   originCountry?: string | null; // default: "Made in Turkey"
   color?: string | null;
   size?: string | null;
   quantity: number;
-  unit: string;
+  unit?: string | null;
   unitPrice: number;
   unitCost: number;
 }

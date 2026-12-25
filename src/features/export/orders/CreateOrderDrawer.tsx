@@ -10,15 +10,18 @@ import { InputText } from "primereact/inputtext";
 import { InputTextarea } from "primereact/inputtextarea";
 import { DetailDrawer } from "@/components/shared/DetailDrawer";
 import { FormField } from "@/components/shared/FormField";
+import { useAuth } from "@/features/auth/AuthContext";
 import { getCustomers } from "@/features/export/customers/api";
 import { getLogisticsContacts } from "@/features/export/logistics/api";
 import { createOrder } from "@/features/export/orders/api";
+import { getProductsLookup } from "@/features/export/products/api";
 import {
   CURRENCY_OPTIONS,
   INCOTERM_OPTIONS,
   ORDER_PRIORITY_OPTIONS,
   ORDER_STATUS_OPTIONS,
   PAYMENT_METHOD_OPTIONS,
+  PERMISSIONS,
 } from "@/lib/constants";
 import { extractApiError, mapValidationErrors, showApiErrorToast } from "@/lib/errors";
 import { toApiDate } from "@/lib/formatters";
@@ -41,6 +44,7 @@ export interface CreateOrderDrawerProps {
 }
 
 const EMPTY_ITEM = (): UpsertExportOrderItemRequest => ({
+  exportProductId: null,
   productCode: "",
   description: "",
   hsCode: "",
@@ -58,6 +62,8 @@ export function CreateOrderDrawer({
   onHide,
   onCreated,
 }: CreateOrderDrawerProps) {
+  const { can } = useAuth();
+  const canViewProducts = can(PERMISSIONS.ExportProductsView);
   const [customerId, setCustomerId] = useState("");
   const [logisticsContactId, setLogisticsContactId] = useState<string | null>(
     null,
@@ -95,6 +101,17 @@ export function CreateOrderDrawer({
     queryFn: () => getLogisticsContacts({ pageNumber: 1, pageSize: 200 }),
     enabled: visible,
   });
+
+  const productsLookupQuery = useQuery({
+    queryKey: ["export", "products", "lookup"],
+    queryFn: () => getProductsLookup({ onlyActive: true }),
+    enabled: visible && canViewProducts,
+  });
+
+  const productOptions = (productsLookupQuery.data ?? []).map((p) => ({
+    label: `${p.productCode} — ${p.name}`,
+    value: p.id,
+  }));
 
   const customerOptions = (customersQuery.data?.items ?? []).map((c) => ({
     label: `${c.companyName} (${c.countryCode})`,
@@ -140,7 +157,9 @@ export function CreateOrderDrawer({
       return;
     }
 
-    const validItems = items.filter((i) => i.description.trim().length > 0);
+    const validItems = items.filter(
+      (i) => Boolean(i.exportProductId) || Boolean(i.description?.trim()),
+    );
     setErrors({});
     setSaving(true);
     try {
@@ -436,13 +455,47 @@ export function CreateOrderDrawer({
                   }
                 />
               </div>
+              {canViewProducts ? (
+                <Dropdown
+                  value={item.exportProductId ?? null}
+                  options={productOptions}
+                  filter
+                  showClear
+                  onChange={(e) => {
+                    const id = (e.value as string) ?? null;
+                    const found = (productsLookupQuery.data ?? []).find(
+                      (p) => p.id === id,
+                    );
+                    updateItem(
+                      idx,
+                      found
+                        ? {
+                            exportProductId: id,
+                            productCode: found.productCode,
+                            description: found.name,
+                            hsCode: found.hsCode ?? item.hsCode,
+                            originCountry:
+                              found.originCountry || item.originCountry,
+                            color: found.color ?? item.color,
+                            size: found.sizeOrWidth ?? item.size,
+                            unit: found.defaultUnit || item.unit,
+                            unitPrice: found.defaultUnitPrice,
+                            unitCost: found.defaultUnitCost,
+                          }
+                        : { exportProductId: id },
+                    );
+                  }}
+                  placeholder="Ürün kartından otomatik doldur (opsiyonel)"
+                  className="w-full"
+                />
+              ) : null}
               <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
                 <InputText
-                  value={item.description}
+                  value={item.description ?? ""}
                   onChange={(e) =>
                     updateItem(idx, { description: e.target.value })
                   }
-                  placeholder="Ürün açıklaması *"
+                  placeholder="Ürün açıklaması"
                   className="sm:col-span-2"
                 />
                 <InputText
@@ -462,7 +515,7 @@ export function CreateOrderDrawer({
                   inputClassName="w-full"
                 />
                 <InputText
-                  value={item.unit}
+                  value={item.unit ?? ""}
                   onChange={(e) => updateItem(idx, { unit: e.target.value })}
                   placeholder="Birim"
                 />

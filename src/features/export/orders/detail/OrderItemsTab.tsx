@@ -1,20 +1,24 @@
 "use client";
 
 import { useState } from "react";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button } from "primereact/button";
 import { Column } from "primereact/column";
 import { confirmDialog } from "primereact/confirmdialog";
 import { DataTable } from "primereact/datatable";
+import { Dropdown } from "primereact/dropdown";
 import { InputNumber } from "primereact/inputnumber";
 import { InputText } from "primereact/inputtext";
 import { DetailDrawer } from "@/components/shared/DetailDrawer";
 import { FormField } from "@/components/shared/FormField";
+import { useAuth } from "@/features/auth/AuthContext";
 import {
   createOrderItem,
   deleteOrderItem,
   updateOrderItem,
 } from "@/features/export/orders/api";
+import { getProductsLookup } from "@/features/export/products/api";
+import { PERMISSIONS } from "@/lib/constants";
 import { extractApiError, mapValidationErrors, showApiErrorToast } from "@/lib/errors";
 import { formatCurrency, formatNumber } from "@/lib/formatters";
 import { orderItemSchema, validateWithZod } from "@/lib/zod";
@@ -26,6 +30,7 @@ import type {
 } from "@/types/api";
 
 const EMPTY_FORM: UpsertExportOrderItemRequest = {
+  exportProductId: null,
   productCode: "",
   description: "",
   hsCode: "",
@@ -46,10 +51,23 @@ export function OrderItemsTab({
   canEdit: boolean;
 }) {
   const queryClient = useQueryClient();
+  const { can } = useAuth();
+  const canViewProducts = can(PERMISSIONS.ExportProductsView);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [editing, setEditing] = useState<ExportOrderItemDto | null>(null);
   const [form, setForm] = useState<UpsertExportOrderItemRequest>(EMPTY_FORM);
   const [errors, setErrors] = useState<Record<string, string>>({});
+
+  const productsLookupQuery = useQuery({
+    queryKey: ["export", "products", "lookup"],
+    queryFn: () => getProductsLookup({ onlyActive: true }),
+    enabled: drawerOpen && canViewProducts,
+  });
+
+  const productOptions = (productsLookupQuery.data ?? []).map((p) => ({
+    label: `${p.productCode} — ${p.name}`,
+    value: p.id,
+  }));
 
   const invalidate = () => {
     void queryClient.invalidateQueries({
@@ -107,6 +125,7 @@ export function OrderItemsTab({
   const openEdit = (item: ExportOrderItemDto) => {
     setEditing(item);
     setForm({
+      exportProductId: item.exportProductId,
       productCode: item.productCode ?? "",
       description: item.description,
       hsCode: item.hsCode ?? "",
@@ -131,11 +150,14 @@ export function OrderItemsTab({
     setErrors({});
     saveMutation.mutate({
       ...validation.data,
+      exportProductId: validation.data.exportProductId || null,
       productCode: validation.data.productCode || null,
+      description: validation.data.description?.trim() || null,
       hsCode: validation.data.hsCode || null,
       originCountry: validation.data.originCountry || "Made in Turkey",
       color: validation.data.color || null,
       size: validation.data.size || null,
+      unit: validation.data.unit?.trim() || null,
     });
   };
 
@@ -294,6 +316,48 @@ export function OrderItemsTab({
         saving={saveMutation.isPending}
       >
         <div className="space-y-4">
+          {canViewProducts ? (
+            <FormField
+              label="Ürün Kartı (Otomatik Doldur)"
+              htmlFor="oi-product"
+              hint="Seçildiğinde kod, açıklama, GTİP, menşe, birim ve fiyatlar doldurulur."
+            >
+              <Dropdown
+                inputId="oi-product"
+                value={form.exportProductId ?? null}
+                options={productOptions}
+                filter
+                showClear
+                onChange={(e) => {
+                  const id = (e.value as string) ?? null;
+                  const found = (productsLookupQuery.data ?? []).find(
+                    (p) => p.id === id,
+                  );
+                  setForm((prev) => ({
+                    ...prev,
+                    exportProductId: id,
+                    ...(found
+                      ? {
+                          productCode: found.productCode,
+                          description: found.name,
+                          hsCode: found.hsCode ?? prev.hsCode,
+                          originCountry:
+                            found.originCountry || prev.originCountry,
+                          color: found.color ?? prev.color,
+                          size: found.sizeOrWidth ?? prev.size,
+                          unit: found.defaultUnit || prev.unit,
+                          unitPrice: found.defaultUnitPrice,
+                          unitCost: found.defaultUnitCost,
+                        }
+                      : {}),
+                  }));
+                }}
+                placeholder="Ürün kartı seçin (opsiyonel)"
+                className="w-full"
+              />
+            </FormField>
+          ) : null}
+
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <FormField label="Ürün Kodu" htmlFor="oi-code">
               <InputText
@@ -321,12 +385,12 @@ export function OrderItemsTab({
           <FormField
             label="Açıklama"
             htmlFor="oi-desc"
-            required
+            required={!form.exportProductId}
             error={errors.description}
           >
             <InputText
               id="oi-desc"
-              value={form.description}
+              value={form.description ?? ""}
               onChange={(e) =>
                 setForm((p) => ({ ...p, description: e.target.value }))
               }
@@ -389,12 +453,12 @@ export function OrderItemsTab({
             <FormField
               label="Birim"
               htmlFor="oi-unit"
-              required
+              required={!form.exportProductId}
               error={errors.unit}
             >
               <InputText
                 id="oi-unit"
-                value={form.unit}
+                value={form.unit ?? ""}
                 onChange={(e) =>
                   setForm((p) => ({ ...p, unit: e.target.value }))
                 }

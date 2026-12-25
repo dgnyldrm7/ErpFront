@@ -139,14 +139,55 @@ export const supplierStockItemSchema = z.object({
   notes: z.string().optional().nullable(),
 });
 
-export const exportSampleSchema = z.object({
-  customerId: z.string().min(1, "Müşteri seçimi zorunludur."),
-  productDescription: z.string().trim().min(1, "Ürün açıklaması zorunludur."),
+export const createExportProductSchema = z.object({
+  productCode: z.string().trim().max(64, "Ürün kodu en fazla 64 karakter olabilir.").optional().nullable(),
+  name: z
+    .string()
+    .trim()
+    .min(1, "Ürün adı zorunludur.")
+    .max(250, "Ürün adı en fazla 250 karakter olabilir."),
+  description: z.string().optional().nullable(),
+  category: z.string().optional().nullable(),
+  hsCode: z.string().optional().nullable(),
+  originCountry: z.string().optional().nullable(),
+  fabricOrMaterial: z.string().optional().nullable(),
+  color: z.string().optional().nullable(),
+  sizeOrWidth: z.string().optional().nullable(),
+  defaultUnit: z
+    .string()
+    .trim()
+    .min(1, "Varsayılan birim zorunludur.")
+    .max(30, "Birim en fazla 30 karakter olabilir."),
+  defaultUnitPrice: z.number().min(0, "Birim satış fiyatı negatif olamaz."),
+  defaultUnitCost: z.number().min(0, "Birim maliyet negatif olamaz."),
+  defaultCurrency: z.enum(["USD", "EUR", "GBP", "TRY"]),
+  unitNetWeightKg: z
+    .number()
+    .min(0, "Net ağırlık negatif olamaz.")
+    .optional()
+    .nullable(),
+  defaultSupplierName: z.string().optional().nullable(),
+  isActive: z.boolean().optional(),
+  notes: z.string().optional().nullable(),
+});
+
+export const updateExportProductSchema = createExportProductSchema.extend({
+  productCode: z
+    .string()
+    .trim()
+    .min(1, "Ürün kodu zorunludur.")
+    .max(64, "Ürün kodu en fazla 64 karakter olabilir."),
+  isActive: z.boolean(),
+});
+
+const baseSampleFields = z.object({
+  exportProductId: z.string().optional().nullable(),
+  productDescription: z.string().optional().nullable(),
   fabricOrMaterial: z.string().optional().nullable(),
   color: z.string().optional().nullable(),
   size: z.string().optional().nullable(),
   quantity: z.number().positive("Miktar 0'dan büyük olmalıdır."),
-  unit: z.string().trim().min(1, "Birim zorunludur."),
+  unit: z.string().optional().nullable(),
   courierCompany: z.string().optional().nullable(),
   trackingNumber: z.string().optional().nullable(),
   sentDate: z.string().optional().nullable(),
@@ -154,7 +195,41 @@ export const exportSampleSchema = z.object({
   notes: z.string().optional().nullable(),
 });
 
-export const updateSampleSchema = exportSampleSchema.omit({ customerId: true });
+function refineSampleProductFields(
+  data: {
+    exportProductId?: string | null;
+    productDescription?: string | null;
+    unit?: string | null;
+  },
+  ctx: z.RefinementCtx,
+) {
+  if (!data.exportProductId) {
+    if (!data.productDescription || !data.productDescription.trim()) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["productDescription"],
+        message: "Ürün kartı seçilmediğinde ürün açıklaması zorunludur.",
+      });
+    }
+    if (!data.unit || !data.unit.trim()) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["unit"],
+        message: "Ürün kartı seçilmediğinde birim zorunludur.",
+      });
+    }
+  }
+}
+
+export const exportSampleSchema = baseSampleFields
+  .extend({
+    customerId: z.string().min(1, "Müşteri seçimi zorunludur."),
+  })
+  .superRefine(refineSampleProductFields);
+
+export const updateSampleSchema = baseSampleFields.superRefine(
+  refineSampleProductFields,
+);
 
 export const convertSampleSchema = z.object({
   currency: z.enum(["USD", "EUR", "GBP", "TRY"]),
@@ -174,18 +249,38 @@ export const convertSampleSchema = z.object({
   notes: z.string().optional().nullable(),
 });
 
-export const orderItemSchema = z.object({
-  productCode: z.string().optional().nullable(),
-  description: z.string().trim().min(1, "Kalem açıklaması zorunludur."),
-  hsCode: z.string().optional().nullable(),
-  originCountry: z.string().optional().nullable(),
-  color: z.string().optional().nullable(),
-  size: z.string().optional().nullable(),
-  quantity: z.number().positive("Miktar 0'dan büyük olmalıdır."),
-  unit: z.string().trim().min(1, "Birim zorunludur."),
-  unitPrice: z.number().min(0, "Birim fiyat negatif olamaz."),
-  unitCost: z.number().min(0, "Birim maliyet negatif olamaz."),
-});
+export const orderItemSchema = z
+  .object({
+    exportProductId: z.string().optional().nullable(),
+    productCode: z.string().optional().nullable(),
+    description: z.string().optional().nullable(),
+    hsCode: z.string().optional().nullable(),
+    originCountry: z.string().optional().nullable(),
+    color: z.string().optional().nullable(),
+    size: z.string().optional().nullable(),
+    quantity: z.number().positive("Miktar 0'dan büyük olmalıdır."),
+    unit: z.string().optional().nullable(),
+    unitPrice: z.number().min(0, "Birim fiyat negatif olamaz."),
+    unitCost: z.number().min(0, "Birim maliyet negatif olamaz."),
+  })
+  .superRefine((data, ctx) => {
+    if (!data.exportProductId) {
+      if (!data.description || !data.description.trim()) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["description"],
+          message: "Ürün kartı seçilmediğinde kalem açıklaması zorunludur.",
+        });
+      }
+      if (!data.unit || !data.unit.trim()) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["unit"],
+          message: "Ürün kartı seçilmediğinde birim zorunludur.",
+        });
+      }
+    }
+  });
 
 export const packingItemSchema = z
   .object({
