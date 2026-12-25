@@ -1,12 +1,10 @@
 "use client";
 
-import { useCallback, useMemo } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import Image from "next/image";
 import { usePathname, useRouter } from "next/navigation";
-import { PanelMenu } from "primereact/panelmenu";
 import { Sidebar as PrimeSidebar } from "primereact/sidebar";
 import { Tooltip } from "primereact/tooltip";
-import type { MenuItem } from "primereact/menuitem";
 import { useAuth } from "@/features/auth/AuthContext";
 import {
   useNavigationProgress,
@@ -28,6 +26,15 @@ interface NavLeaf {
   visible: boolean;
 }
 
+interface NavGroup {
+  id: string;
+  label: string;
+  icon: string;
+  items: NavLeaf[];
+}
+
+let sidebarIntroPlayed = false;
+
 export function Sidebar({
   collapsed,
   mobileOpen,
@@ -37,7 +44,57 @@ export function Sidebar({
   const router = useRouter();
   const navigate = useSmoothNavigate();
   const { isNavigating, targetPath } = useNavigationProgress();
-  const { can, canAccessAudit, canAccessSystemSettings } = useAuth();
+  const { isAuthenticated, isBootstrapping, can, canAccessAudit, canAccessSystemSettings } =
+    useAuth();
+
+  // Persistent accordion state — animates open once on first entry, then stays static
+  const [openGroups, setOpenGroups] = useState<Record<string, boolean>>(() => ({
+    "group-export": sidebarIntroPlayed,
+    "group-finance": sidebarIntroPlayed,
+    "group-admin": sidebarIntroPlayed,
+  }));
+  const [introActive, setIntroActive] = useState<boolean>(
+    () => !sidebarIntroPlayed,
+  );
+
+  useEffect(() => {
+    if (!isBootstrapping && !isAuthenticated) {
+      sidebarIntroPlayed = false;
+      return;
+    }
+
+    if (!isAuthenticated || isBootstrapping || sidebarIntroPlayed) {
+      return;
+    }
+
+    const t1 = window.setTimeout(() => {
+      setOpenGroups((prev) => ({ ...prev, "group-export": true }));
+    }, 50);
+    const t2 = window.setTimeout(() => {
+      setOpenGroups((prev) => ({ ...prev, "group-finance": true }));
+    }, 130);
+    const t3 = window.setTimeout(() => {
+      setOpenGroups((prev) => ({ ...prev, "group-admin": true }));
+    }, 210);
+    const tDone = window.setTimeout(() => {
+      sidebarIntroPlayed = true;
+      setIntroActive(false);
+    }, 550);
+
+    return () => {
+      window.clearTimeout(t1);
+      window.clearTimeout(t2);
+      window.clearTimeout(t3);
+      window.clearTimeout(tDone);
+    };
+  }, [isAuthenticated, isBootstrapping]);
+
+  const toggleGroup = useCallback((groupId: string) => {
+    setOpenGroups((prev) => ({
+      ...prev,
+      [groupId]: !prev[groupId],
+    }));
+  }, []);
 
   const navigateTo = useCallback(
     (href: string, label?: string) => {
@@ -158,85 +215,34 @@ export function Sidebar({
       },
     ].filter((item) => item.visible);
 
-    return { overviewVisible, exportOps, financeOps, adminOps };
-  }, [can, canAccessAudit, canAccessSystemSettings]);
-
-  const menuItems = useMemo<MenuItem[]>(() => {
-    const items: MenuItem[] = [];
-
-    if (sections.overviewVisible) {
-      const pending = isNavigating && targetPath === "/";
-      items.push({
-        id: "overview",
-        label: "Genel Özet",
-        icon: pending ? "pi pi-spin pi-spinner" : "pi pi-home",
-        className: isActivePath("/") || pending ? "erp-menu-active" : undefined,
-        command: () => navigateTo("/", "Genel Özet"),
-      });
-    }
-
-    if (sections.exportOps.length > 0) {
-      items.push({
+    const groups: NavGroup[] = [];
+    if (exportOps.length > 0) {
+      groups.push({
         id: "group-export",
         label: "İhracat Operasyonu",
         icon: "pi pi-globe",
-        expanded: true,
-        items: sections.exportOps.map((leaf) => {
-          const pending = isNavigating && targetPath === leaf.href;
-          return {
-            id: leaf.id,
-            label: leaf.label,
-            icon: pending ? "pi pi-spin pi-spinner" : leaf.icon,
-            className:
-              isActivePath(leaf.href) || pending ? "erp-menu-active" : undefined,
-            command: () => navigateTo(leaf.href, leaf.label),
-          };
-        }),
+        items: exportOps,
       });
     }
-
-    if (sections.financeOps.length > 0) {
-      items.push({
+    if (financeOps.length > 0) {
+      groups.push({
         id: "group-finance",
         label: "Finans & Kur",
         icon: "pi pi-wallet",
-        expanded: true,
-        items: sections.financeOps.map((leaf) => {
-          const pending = isNavigating && targetPath === leaf.href;
-          return {
-            id: leaf.id,
-            label: leaf.label,
-            icon: pending ? "pi pi-spin pi-spinner" : leaf.icon,
-            className:
-              isActivePath(leaf.href) || pending ? "erp-menu-active" : undefined,
-            command: () => navigateTo(leaf.href, leaf.label),
-          };
-        }),
+        items: financeOps,
       });
     }
-
-    if (sections.adminOps.length > 0) {
-      items.push({
+    if (adminOps.length > 0) {
+      groups.push({
         id: "group-admin",
         label: "Sistem Yönetimi",
         icon: "pi pi-cog",
-        expanded: pathname.startsWith("/admin"),
-        items: sections.adminOps.map((leaf) => {
-          const pending = isNavigating && targetPath === leaf.href;
-          return {
-            id: leaf.id,
-            label: leaf.label,
-            icon: pending ? "pi pi-spin pi-spinner" : leaf.icon,
-            className:
-              isActivePath(leaf.href) || pending ? "erp-menu-active" : undefined,
-            command: () => navigateTo(leaf.href, leaf.label),
-          };
-        }),
+        items: adminOps,
       });
     }
 
-    return items;
-  }, [isActivePath, isNavigating, navigateTo, pathname, sections, targetPath]);
+    return { overviewVisible, exportOps, financeOps, adminOps, groups };
+  }, [can, canAccessAudit, canAccessSystemSettings]);
 
   const collapsedItems = useMemo<NavLeaf[]>(() => {
     const list: NavLeaf[] = [];
@@ -256,6 +262,118 @@ export function Sidebar({
       ...sections.adminOps,
     ];
   }, [sections]);
+
+  const renderExpandedNav = () => (
+    <div className="space-y-1">
+      {sections.overviewVisible ? (
+        (() => {
+          const active = isActivePath("/");
+          const pending = isNavigating && targetPath === "/";
+          return (
+            <button
+              type="button"
+              onMouseEnter={() => router.prefetch("/")}
+              onClick={() => navigateTo("/", "Genel Özet")}
+              className={`flex w-full cursor-pointer items-center gap-2.5 rounded-lg border-0 px-3 py-2.5 text-left text-sm transition-colors duration-150 ${
+                active || pending
+                  ? "bg-blue-50 font-semibold text-blue-700"
+                  : "bg-transparent font-medium text-slate-700 hover:bg-slate-100 hover:text-slate-900"
+              }`}
+            >
+              <i
+                className={`${pending ? "pi pi-spin pi-spinner" : "pi pi-home"} text-sm shrink-0 ${
+                  active || pending ? "text-blue-700" : "text-slate-500"
+                }`}
+              />
+              <span className="truncate">Genel Özet</span>
+            </button>
+          );
+        })()
+      ) : null}
+
+      {sections.groups.map((group) => {
+        const isOpen = openGroups[group.id] ?? true;
+        const hasActiveChild = group.items.some((leaf) =>
+          isActivePath(leaf.href),
+        );
+
+        return (
+          <div key={group.id} className="pt-1">
+            <button
+              type="button"
+              onClick={() => toggleGroup(group.id)}
+              aria-expanded={isOpen}
+              className={`flex w-full cursor-pointer items-center justify-between gap-2 rounded-lg border-0 px-3 py-2.5 text-left text-sm transition-colors duration-150 hover:bg-slate-100 ${
+                hasActiveChild && !isOpen
+                  ? "bg-blue-50/60 font-semibold text-blue-700"
+                  : "bg-transparent font-medium text-slate-700"
+              }`}
+            >
+              <span className="flex min-w-0 items-center gap-2.5">
+                <i
+                  className={`${group.icon} shrink-0 text-sm ${
+                    hasActiveChild ? "text-blue-600" : "text-slate-500"
+                  }`}
+                />
+                <span className="truncate">{group.label}</span>
+              </span>
+              <i
+                className={`pi pi-chevron-down shrink-0 text-[10px] text-slate-400 ${
+                  introActive ? "transition-transform duration-300" : ""
+                } ${isOpen ? "rotate-180" : "rotate-0"}`}
+              />
+            </button>
+
+            <div
+              className={`grid ${
+                introActive
+                  ? "transition-[grid-template-rows,opacity] duration-300 ease-out"
+                  : ""
+              } ${
+                isOpen
+                  ? "grid-rows-[1fr] opacity-100"
+                  : "grid-rows-[0fr] opacity-0"
+              }`}
+            >
+              <div className="overflow-hidden">
+                <div className="space-y-0.5 py-1 pl-3">
+                  {group.items.map((leaf) => {
+                    const active = isActivePath(leaf.href);
+                    const pending = isNavigating && targetPath === leaf.href;
+
+                    return (
+                      <button
+                        key={leaf.id}
+                        type="button"
+                        onMouseEnter={() => router.prefetch(leaf.href)}
+                        onClick={() => navigateTo(leaf.href, leaf.label)}
+                        className={`flex w-full cursor-pointer items-center gap-2.5 rounded-lg border-0 px-3 py-2 text-left text-[13px] transition-colors duration-150 ${
+                          active || pending
+                            ? "bg-blue-50 font-semibold text-blue-700"
+                            : "bg-transparent font-normal text-slate-600 hover:bg-slate-100 hover:text-slate-900"
+                        }`}
+                      >
+                        <i
+                          className={`${
+                            pending ? "pi pi-spin pi-spinner" : leaf.icon
+                          } shrink-0 text-[13px] ${
+                            active || pending
+                              ? "text-blue-700"
+                              : "text-slate-400"
+                          }`}
+                        />
+                        <span className="truncate">{leaf.label}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            </div>
+          </div>
+        );
+      })}
+    </div>
+  );
 
   const brandBlock = (isCompact: boolean) => (
     <button
@@ -369,9 +487,9 @@ export function Sidebar({
         ) : (
           <nav
             aria-label="Ana menü"
-            className="erp-sidebar-menu flex-1 overflow-y-auto px-3 py-4"
+            className="flex-1 overflow-y-auto px-3 py-4"
           >
-            <PanelMenu model={menuItems} multiple className="w-full" />
+            {renderExpandedNav()}
           </nav>
         )}
 
@@ -403,9 +521,9 @@ export function Sidebar({
 
         <nav
           aria-label="Mobil ana menü"
-          className="erp-sidebar-menu flex-1 overflow-y-auto px-3 py-4"
+          className="flex-1 overflow-y-auto px-3 py-4"
         >
-          <PanelMenu model={menuItems} multiple className="w-full" />
+          {renderExpandedNav()}
         </nav>
 
         {footerBlock(false)}

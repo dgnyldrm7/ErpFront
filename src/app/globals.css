@@ -131,6 +131,24 @@ body {
   font-size: 0.8125rem;
 }
 
+/* PrimeReact gri loading overlay ve daha yumuşak Skeleton görünümü */
+.p-datatable .p-datatable-loading-overlay {
+  background-color: transparent !important;
+}
+
+.p-skeleton {
+  background-color: #eef2f6;
+}
+
+.p-skeleton::after {
+  background: linear-gradient(
+    90deg,
+    rgba(255, 255, 255, 0),
+    rgba(255, 255, 255, 0.72),
+    rgba(255, 255, 255, 0)
+  );
+}
+
 /* Password bileşeninin toggleMask açıkken tam genişlik kaplaması */
 .erp-password-full.p-password,
 .erp-password-full .p-icon-field,

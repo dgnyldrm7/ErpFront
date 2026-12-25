@@ -16,6 +16,7 @@ import { Column } from "primereact/column";
 import type { ColumnProps } from "primereact/column";
 import { InputText } from "primereact/inputtext";
 import { Button } from "primereact/button";
+import { Skeleton } from "primereact/skeleton";
 import { FilterMatchMode } from "primereact/api";
 
 export interface ErpColumnDef<T extends DataTableValue> {
@@ -228,6 +229,11 @@ export function ErpDataTable<T extends DataTableValue>({
     event.stopPropagation();
   };
 
+  const isInitialLoading = loading && data.length === 0;
+  const isRefetching = loading && data.length > 0;
+  const skeletonRowCount = Math.min(Math.max(rowsPerPage, 5), 8);
+  const skeletonWidths = ["72%", "88%", "58%", "80%"];
+
   const tableHeader = (
     <div className="space-y-3">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
@@ -276,6 +282,7 @@ export function ErpDataTable<T extends DataTableValue>({
               severity="secondary"
               outlined
               size="small"
+              disabled={isInitialLoading}
               onClick={handleExportCsv}
             />
           ) : null}
@@ -292,86 +299,173 @@ export function ErpDataTable<T extends DataTableValue>({
 
   return (
     <div className="erp-datatable overflow-hidden rounded-xl border border-slate-200 bg-white">
-      <DataTable<T[]>
-        ref={tableRef}
-        value={data}
-        dataKey={dataKey}
-        loading={loading}
-        header={tableHeader}
-        size="small"
-        stripedRows
-        rowHover={Boolean(onRowClick)}
-        paginator
-        lazy={lazy}
-        totalRecords={lazy ? (totalRecords ?? data.length) : undefined}
-        first={lazy ? (first ?? 0) : undefined}
-        onPage={lazy ? handlePageEvent : undefined}
-        sortField={lazy ? sortField : undefined}
-        sortOrder={lazy ? sortOrder : undefined}
-        onSort={lazy ? handleSortEvent : undefined}
-        rows={rowsPerPage}
-        rowsPerPageOptions={rowsPerPageOptions}
-        paginatorTemplate="FirstPageLink PrevPageLink PageLinks NextPageLink LastPageLink CurrentPageReport RowsPerPageDropdown"
-        currentPageReportTemplate="{first} - {last} / Toplam {totalRecords} kayıt"
-        emptyMessage={emptyMessage}
-        filters={lazy ? undefined : filters}
-        onFilter={lazy ? undefined : handleFilterEvent}
-        filterDisplay={showColumnFilters ? "row" : undefined}
-        globalFilterFields={lazy ? undefined : resolvedGlobalFields}
-        exportFilename={exportFilename}
-        onRowClick={onRowClick ? handleRowClickEvent : undefined}
-        rowClassName={onRowClick ? () => "cursor-pointer" : undefined}
-        pt={{
-          header: {
-            className: "border-b border-slate-200 bg-white px-4 py-3",
-          },
-          paginator: {
-            root: {
-              className:
-                "border-t border-slate-200 bg-white px-4 py-2.5 text-xs text-slate-600",
-            },
-          },
-        }}
-        scrollable
-      >
-        {columns.map((col) => (
-          <Column
-            key={col.field}
-            field={col.field}
-            header={col.header}
-            sortable={col.sortable ?? true}
-            filter={showColumnFilters && col.filter !== false}
-            filterPlaceholder={col.filterPlaceholder ?? "Filtrele..."}
-            filterElement={col.filterElement}
-            showFilterMenu={false}
-            showClearButton={false}
-            align={col.align}
-            alignHeader={col.align}
-            style={col.width ? { minWidth: col.width } : undefined}
-            body={col.body}
-            exportable={col.exportable ?? true}
-            className={col.className}
-          />
-        ))}
-
-        {rowActions ? (
-          <Column
-            header={rowActionsHeader}
-            exportable={false}
-            align="right"
-            alignHeader="right"
-            style={{ width: "8rem", minWidth: "8rem" }}
-            body={(rowData: T) => (
-              <div
-                className="inline-flex items-center justify-end gap-1"
-                onClick={handleActionCellClick}
-              >
-                {rowActions(rowData)}
-              </div>
-            )}
-          />
+      <div className="relative border-b border-slate-200 bg-white px-4 py-3">
+        {tableHeader}
+        {isRefetching ? (
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-x-0 bottom-0 h-[2px] overflow-hidden bg-blue-100/70"
+          >
+            <div className="erp-indeterminate-bar h-full rounded-full bg-blue-500" />
+          </div>
         ) : null}
-      </DataTable>
+      </div>
+
+      {isInitialLoading ? (
+        <div role="status" aria-busy="true" aria-label="Veriler yükleniyor">
+          <div className="overflow-x-auto">
+            <table className="w-full border-collapse text-left">
+              <thead>
+                <tr className="border-b border-slate-200 bg-slate-50">
+                  {columns.map((col) => (
+                    <th
+                      key={col.field}
+                      style={col.width ? { minWidth: col.width } : undefined}
+                      className={`whitespace-nowrap px-4 py-2.5 text-xs font-semibold uppercase tracking-wide text-slate-500 ${
+                        col.align === "right"
+                          ? "text-right"
+                          : col.align === "center"
+                            ? "text-center"
+                            : "text-left"
+                      }`}
+                    >
+                      {col.header}
+                    </th>
+                  ))}
+                  {rowActions ? (
+                    <th
+                      style={{ width: "8rem", minWidth: "8rem" }}
+                      className="whitespace-nowrap px-4 py-2.5 text-right text-xs font-semibold uppercase tracking-wide text-slate-500"
+                    >
+                      {rowActionsHeader}
+                    </th>
+                  ) : null}
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {Array.from({ length: skeletonRowCount }).map((_, rowIndex) => (
+                  <tr key={rowIndex} className="even:bg-slate-50/50">
+                    {columns.map((col, colIndex) => (
+                      <td key={col.field} className="px-4 py-3">
+                        <Skeleton
+                          height="1rem"
+                          width={
+                            skeletonWidths[(rowIndex + colIndex) % skeletonWidths.length]
+                          }
+                          borderRadius="6px"
+                          className={
+                            col.align === "right"
+                              ? "ml-auto"
+                              : col.align === "center"
+                                ? "mx-auto"
+                                : undefined
+                          }
+                        />
+                      </td>
+                    ))}
+                    {rowActions ? (
+                      <td className="px-4 py-3">
+                        <div className="flex items-center justify-end gap-1.5">
+                          <Skeleton
+                            width="1.75rem"
+                            height="1.75rem"
+                            borderRadius="6px"
+                          />
+                          <Skeleton
+                            width="1.75rem"
+                            height="1.75rem"
+                            borderRadius="6px"
+                          />
+                        </div>
+                      </td>
+                    ) : null}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <div className="flex items-center justify-between border-t border-slate-200 bg-white px-4 py-3">
+            <Skeleton width="10rem" height="0.9rem" borderRadius="6px" />
+            <Skeleton width="12rem" height="1.5rem" borderRadius="6px" />
+          </div>
+        </div>
+      ) : (
+        <DataTable<T[]>
+          ref={tableRef}
+          value={data}
+          dataKey={dataKey}
+          size="small"
+          stripedRows
+          rowHover={Boolean(onRowClick)}
+          paginator
+          lazy={lazy}
+          totalRecords={lazy ? (totalRecords ?? data.length) : undefined}
+          first={lazy ? (first ?? 0) : undefined}
+          onPage={lazy ? handlePageEvent : undefined}
+          sortField={lazy ? sortField : undefined}
+          sortOrder={lazy ? sortOrder : undefined}
+          onSort={lazy ? handleSortEvent : undefined}
+          rows={rowsPerPage}
+          rowsPerPageOptions={rowsPerPageOptions}
+          paginatorTemplate="FirstPageLink PrevPageLink PageLinks NextPageLink LastPageLink CurrentPageReport RowsPerPageDropdown"
+          currentPageReportTemplate="{first} - {last} / Toplam {totalRecords} kayıt"
+          emptyMessage={emptyMessage}
+          filters={lazy ? undefined : filters}
+          onFilter={lazy ? undefined : handleFilterEvent}
+          filterDisplay={showColumnFilters ? "row" : undefined}
+          globalFilterFields={lazy ? undefined : resolvedGlobalFields}
+          exportFilename={exportFilename}
+          onRowClick={onRowClick ? handleRowClickEvent : undefined}
+          rowClassName={onRowClick ? () => "cursor-pointer" : undefined}
+          pt={{
+            paginator: {
+              root: {
+                className:
+                  "border-t border-slate-200 bg-white px-4 py-2.5 text-xs text-slate-600",
+              },
+            },
+          }}
+          scrollable
+        >
+          {columns.map((col) => (
+            <Column
+              key={col.field}
+              field={col.field}
+              header={col.header}
+              sortable={col.sortable ?? true}
+              filter={showColumnFilters && col.filter !== false}
+              filterPlaceholder={col.filterPlaceholder ?? "Filtrele..."}
+              filterElement={col.filterElement}
+              showFilterMenu={false}
+              showClearButton={false}
+              align={col.align}
+              alignHeader={col.align}
+              style={col.width ? { minWidth: col.width } : undefined}
+              body={col.body}
+              exportable={col.exportable ?? true}
+              className={col.className}
+            />
+          ))}
+
+          {rowActions ? (
+            <Column
+              header={rowActionsHeader}
+              exportable={false}
+              align="right"
+              alignHeader="right"
+              style={{ width: "8rem", minWidth: "8rem" }}
+              body={(rowData: T) => (
+                <div
+                  className="inline-flex items-center justify-end gap-1"
+                  onClick={handleActionCellClick}
+                >
+                  {rowActions(rowData)}
+                </div>
+              )}
+            />
+          ) : null}
+        </DataTable>
+      )}
     </div>
   );
 }
