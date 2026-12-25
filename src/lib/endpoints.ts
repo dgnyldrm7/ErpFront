@@ -1,14 +1,54 @@
 import type {
   ApiEndpointManifestDto,
   EndpointKey,
+  EndpointLinkDto,
   GenericResult,
 } from "@/types/api";
 import { serverStatus } from "@/lib/serverStatus";
 
-const DEFAULT_DISCOVERY_URL = "https://localhost:7235/api/system/endpoints";
+const DEFAULT_DISCOVERY_URL =
+  "https://api.msbalfa.com/api/v1/system/endpoints";
 
 let cachedManifest: ApiEndpointManifestDto | null = null;
 let inflightPromise: Promise<ApiEndpointManifestDto> | null = null;
+
+function normalizeManifest(
+  manifest: ApiEndpointManifestDto,
+  discoveryUrl: string,
+): ApiEndpointManifestDto {
+  let origin = manifest.baseUrl;
+  try {
+    origin = new URL(discoveryUrl).origin;
+  } catch {
+    return manifest;
+  }
+
+  const normalizedEndpoints: Record<string, EndpointLinkDto> = {};
+  for (const [key, link] of Object.entries(manifest.endpoints)) {
+    if (!link) continue;
+    normalizedEndpoints[key] = {
+      relativePath: link.relativePath,
+      url: link.relativePath.startsWith("/")
+        ? `${origin}${link.relativePath}`
+        : `${origin}/${link.relativePath}`,
+    };
+  }
+
+  let chatHubUrl = manifest.chatHubUrl;
+  try {
+    const parsedHub = new URL(manifest.chatHubUrl);
+    chatHubUrl = `${origin}${parsedHub.pathname}${parsedHub.search}`;
+  } catch {
+    chatHubUrl = `${origin}/chathub`;
+  }
+
+  return {
+    ...manifest,
+    baseUrl: origin,
+    chatHubUrl,
+    endpoints: normalizedEndpoints as ApiEndpointManifestDto["endpoints"],
+  };
+}
 
 export function getDiscoveryUrl(): string {
   return process.env.NEXT_PUBLIC_API_DISCOVERY_URL || DEFAULT_DISCOVERY_URL;
@@ -50,7 +90,8 @@ export async function loadEndpointManifest(
         );
       }
 
-      const json = (await response.json()) as GenericResult<ApiEndpointManifestDto>;
+      const json =
+        (await response.json()) as GenericResult<ApiEndpointManifestDto>;
       if (!json.isSuccess || !json.data) {
         throw new Error(
           json.errorMessage ||
@@ -59,9 +100,9 @@ export async function loadEndpointManifest(
         );
       }
 
-      cachedManifest = json.data;
+      cachedManifest = normalizeManifest(json.data, discoveryUrl);
       serverStatus.markOnline();
-      return json.data;
+      return cachedManifest;
     } catch (error) {
       const message =
         error instanceof Error
@@ -96,4 +137,3 @@ export async function ensureEndpointUrl(key: EndpointKey): Promise<string> {
   }
   return link.url;
 }
-

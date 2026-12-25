@@ -329,7 +329,7 @@ function SystemSettingsContent() {
                   handleAddOrigin();
                 }
               }}
-              placeholder="https://yeni-front.sirketiniz.com"
+              placeholder="https://erp.msbalfa.com"
               className={`w-full font-mono text-xs ${originError ? "p-invalid" : ""}`}
             />
             {originError ? (
@@ -448,7 +448,7 @@ function SystemSettingsContent() {
             id="ss-baseurl"
             value={form.baseUrl}
             onChange={(e) => patchForm({ baseUrl: e.target.value })}
-            placeholder="https://api.sirketiniz.com"
+            placeholder="https://api.msbalfa.com"
             className="w-full font-mono text-xs"
           />
         </FormField>
