@@ -19,6 +19,7 @@ import { ConnectivityBanner } from "@/components/layout/ConnectivityBanner";
 import { StatusTag } from "@/components/shared/StatusTag";
 import type { ErpStatusKey } from "@/components/shared/StatusTag";
 import { useAuth } from "@/features/auth/AuthContext";
+import { BRAND_LOGO_URL, BRAND_NAME } from "@/lib/constants";
 import { getInitials } from "@/lib/formatters";
 import {
   canAccessAnyExport,
@@ -789,12 +790,13 @@ function ModulesContent() {
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div className="flex items-center gap-3">
             <Image
-              src="/salman-logo.png"
-              alt="Salman Tekstil"
-              width={983}
-              height={462}
+              src={BRAND_LOGO_URL}
+              alt={BRAND_NAME}
+              width={240}
+              height={80}
+              unoptimized
               loading="eager"
-              className="h-9 w-auto object-contain"
+              className="h-16 w-auto object-contain sm:h-20"
             />
             <span className="hidden h-5 w-px bg-slate-200 sm:inline-block" />
             <span className="hidden text-xs font-medium text-slate-500 sm:inline">

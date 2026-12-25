@@ -23,7 +23,7 @@ export default function GlobalError({
   return (
     <html lang="tr">
       <head>
-        <title>Kritik Hata | Salman Tekstil ERP</title>
+        <title>Kritik Hata | MsbAlfa Plastik ERP</title>
       </head>
       <body
         style={{

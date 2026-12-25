@@ -15,6 +15,9 @@ import type {
   TransportMode,
 } from "@/types/api";
 
+export const BRAND_NAME = "MsbAlfa Plastik";
+export const BRAND_LOGO_URL = "https://msbalfa.com/Admin/MSBLOGO.png";
+
 export type TagSeverity = NonNullable<TagProps["severity"]>;
 
 export interface SelectOption<T extends string> {

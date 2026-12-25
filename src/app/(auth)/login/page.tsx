@@ -9,6 +9,7 @@ import { Password } from "primereact/password";
 import { Checkbox } from "primereact/checkbox";
 import { Button } from "primereact/button";
 import { useAuth } from "@/features/auth/AuthContext";
+import { BRAND_LOGO_URL, BRAND_NAME } from "@/lib/constants";
 import { getDiscoveryUrl } from "@/lib/endpoints";
 import { extractApiError } from "@/lib/errors";
 import { loginSchema, validateWithZod } from "@/lib/zod";
@@ -89,13 +90,6 @@ export default function LoginPage() {
     }
   };
 
-  const handleFillDevAdmin = () => {
-    setUserNameOrEmail("admin");
-    setPassword("Admin123!");
-    setFormError(null);
-    setFieldErrors({});
-  };
-
   return (
     <div className="grid min-h-screen w-full grid-cols-1 lg:grid-cols-12">
       {/* Sol Kurumsal Marka Paneli */}
@@ -110,16 +104,15 @@ export default function LoginPage() {
         />
 
         <div className="relative z-10 flex items-center gap-3">
-          <div className="inline-flex items-center rounded-xl bg-white px-4 py-2 shadow-sm">
-            <Image
-              src="/salman-logo.png"
-              alt="Salman Tekstil"
-              width={983}
-              height={462}
-              loading="eager"
-              className="h-10 w-auto object-contain"
-            />
-          </div>
+          <Image
+            src={BRAND_LOGO_URL}
+            alt={BRAND_NAME}
+            width={360}
+            height={120}
+            unoptimized
+            loading="eager"
+            className="h-28 w-auto object-contain"
+          />
         </div>
 
         <div className="relative z-10 my-10 space-y-6">
@@ -158,7 +151,7 @@ export default function LoginPage() {
         </div>
 
         <div className="relative z-10 flex items-center justify-between border-t border-slate-800 pt-5 text-xs text-slate-500">
-          <span>© 2026 Salman Tekstil</span>
+          <span>© 2026 {BRAND_NAME}</span>
           <span>v1.0 · Modüler ERP</span>
         </div>
       </aside>
@@ -168,12 +161,13 @@ export default function LoginPage() {
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2.5 lg:invisible">
             <Image
-              src="/salman-logo.png"
-              alt="Salman Tekstil"
-              width={983}
-              height={462}
+              src={BRAND_LOGO_URL}
+              alt={BRAND_NAME}
+              width={240}
+              height={80}
+              unoptimized
               loading="eager"
-              className="h-9 w-auto object-contain"
+              className="h-20 w-auto object-contain"
             />
           </div>
 
@@ -357,37 +351,10 @@ export default function LoginPage() {
               className="mt-1 w-full justify-center"
             />
           </form>
-
-          {process.env.NODE_ENV !== "production" ? (
-            <>
-              <div className="my-5 flex items-center gap-3">
-                <span className="h-px flex-1 bg-slate-200" />
-                <span className="text-[11px] font-medium uppercase tracking-wider text-slate-400">
-                  Geliştirme
-                </span>
-                <span className="h-px flex-1 bg-slate-200" />
-              </div>
-
-              <Button
-                type="button"
-                label="Varsayılan Admin Bilgilerini Doldur"
-                icon="pi pi-key"
-                severity="secondary"
-                outlined
-                size="small"
-                onClick={handleFillDevAdmin}
-                className="w-full justify-center"
-              />
-            </>
-          ) : null}
-
-          <p className="m-0 mt-6 border-t border-slate-100 pt-4 text-center text-[11px] text-slate-400">
-            JWT &amp; Refresh Token Rotation ile korunmaktadır.
-          </p>
         </div>
 
         <p className="m-0 text-center text-[11px] text-slate-400 lg:invisible">
-          © 2026 Salman Tekstil · v1.0
+          © 2026 {BRAND_NAME} · v1.0
         </p>
       </main>
     </div>

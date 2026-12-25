@@ -1,6 +1,6 @@
 import type { CurrentUserDto, LoginResponse } from "@/types/api";
 
-const STORAGE_KEY = "salman_erp_session";
+const STORAGE_KEY = "msbalfa_erp_session";
 
 export interface StoredSession {
   accessToken: string;

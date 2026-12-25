@@ -9,6 +9,7 @@ import { Toast } from "primereact/toast";
 import type { ToastMessage } from "primereact/toast";
 import { ConfirmDialog } from "primereact/confirmdialog";
 import { NavigationProgressProvider } from "@/components/layout/NavigationProgress";
+import { TeamChatWidget } from "@/components/layout/TeamChatWidget";
 import { AuthProvider } from "@/features/auth/AuthContext";
 import { ApiError } from "@/lib/errors";
 
@@ -229,7 +230,10 @@ export function Providers({ children }: { children: ReactNode }) {
         }}
       >
         <AuthProvider>
-          <NavigationProgressProvider>{children}</NavigationProgressProvider>
+          <NavigationProgressProvider>
+            {children}
+            <TeamChatWidget />
+          </NavigationProgressProvider>
           <GlobalFeedbackHost />
         </AuthProvider>
       </PrimeReactProvider>

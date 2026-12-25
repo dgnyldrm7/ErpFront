@@ -12,7 +12,7 @@ import {
   useNavigationProgress,
   useSmoothNavigate,
 } from "@/components/layout/NavigationProgress";
-import { PERMISSIONS } from "@/lib/constants";
+import { BRAND_LOGO_URL, BRAND_NAME, PERMISSIONS } from "@/lib/constants";
 
 export interface SidebarProps {
   collapsed: boolean;
@@ -260,22 +260,24 @@ export function Sidebar({
     >
       {isCompact ? (
         <Image
-          src="/salman-logo.png"
-          alt="Salman Tekstil"
-          width={983}
-          height={462}
+          src={BRAND_LOGO_URL}
+          alt={BRAND_NAME}
+          width={240}
+          height={80}
+          unoptimized
           loading="eager"
-          className="h-7 w-12 object-contain"
+          className="h-12 w-16 object-contain"
         />
       ) : (
         <>
           <Image
-            src="/salman-logo.png"
-            alt="Salman Tekstil"
-            width={983}
-            height={462}
+            src={BRAND_LOGO_URL}
+            alt={BRAND_NAME}
+            width={240}
+            height={80}
+            unoptimized
             loading="eager"
-            className="h-9 w-auto shrink-0 object-contain"
+            className="h-14 w-auto shrink-0 object-contain"
           />
           <span className="h-5 w-px shrink-0 bg-slate-200" />
           <span className="truncate text-[11px] font-semibold uppercase tracking-wider text-slate-500">

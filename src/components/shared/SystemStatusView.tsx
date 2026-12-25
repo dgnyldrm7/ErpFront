@@ -4,6 +4,7 @@ import { useState } from "react";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { Button } from "primereact/button";
+import { BRAND_LOGO_URL, BRAND_NAME } from "@/lib/constants";
 
 export type SystemStatusVariant =
   | "not-found"
@@ -332,12 +333,13 @@ export function SystemStatusView({
           className="inline-flex cursor-pointer items-center gap-2.5 border-0 bg-transparent p-0"
         >
           <Image
-            src="/salman-logo.png"
-            alt="Salman Tekstil"
-            width={983}
-            height={462}
+            src={BRAND_LOGO_URL}
+            alt={BRAND_NAME}
+            width={240}
+            height={80}
+            unoptimized
             loading="eager"
-            className="h-9 w-auto object-contain"
+            className="h-16 w-auto object-contain"
           />
           <span className="hidden h-5 w-px bg-slate-200 sm:inline-block" />
           <span className="hidden text-[11px] font-semibold uppercase tracking-wider text-slate-500 sm:inline">
@@ -361,7 +363,7 @@ export function SystemStatusView({
       </main>
 
       <footer className="mx-auto flex w-full max-w-5xl flex-wrap items-center justify-between gap-2 border-t border-slate-200 pt-4 text-xs text-slate-400">
-        <span>© 2026 Salman Tekstil · Modüler ERP</span>
+        <span>© 2026 {BRAND_NAME} · Modüler ERP</span>
         <span>Sorun devam ederse sistem yöneticinize başvurun.</span>
       </footer>
     </div>

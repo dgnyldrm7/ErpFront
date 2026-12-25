@@ -10,7 +10,7 @@ const inter = Inter({
 });
 
 export const metadata: Metadata = {
-  title: "Salman Tekstil | ERP Yönetim Paneli",
+  title: "MsbAlfa Plastik | ERP Yönetim Paneli",
   description: "Çok modüllü kurumsal ERP panel tasarım iskeleti",
 };
 
