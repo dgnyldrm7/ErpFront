@@ -31,6 +31,7 @@ export const PERMISSIONS = {
   RolesView: "Roles.View",
   RolesManage: "Roles.Manage",
   AuditView: "Audit.View",
+  SystemSettingsManage: "System.Settings.Manage",
   ExportDashboardView: "Export.Dashboard.View",
   ExportCustomersView: "Export.Customers.View",
   ExportCustomersManage: "Export.Customers.Manage",

@@ -15,6 +15,7 @@ import { loadEndpointManifest } from "@/lib/endpoints";
 import {
   can as rbacCan,
   canAccessAudit as rbacCanAccessAudit,
+  canAccessSystemSettings as rbacCanAccessSystemSettings,
   canAll as rbacCanAll,
   canAny as rbacCanAny,
   isAdmin as rbacIsAdmin,
@@ -37,6 +38,7 @@ interface AuthContextValue {
   canAll: (permissions: string[]) => boolean;
   isAdmin: boolean;
   canAccessAudit: boolean;
+  canAccessSystemSettings: boolean;
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
@@ -216,6 +218,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       canAll: (permissions: string[]) => rbacCanAll(user, permissions),
       isAdmin: rbacIsAdmin(user),
       canAccessAudit: rbacCanAccessAudit(user),
+      canAccessSystemSettings: rbacCanAccessSystemSettings(user),
     }),
     [
       user,

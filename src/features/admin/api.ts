@@ -1,7 +1,8 @@
-import { ensureEndpointUrl } from "@/lib/endpoints";
+import { ensureEndpointUrl, loadEndpointManifest } from "@/lib/endpoints";
 import { http, unwrapResult } from "@/lib/http";
 import { cleanQueryParams } from "@/lib/queryParams";
 import type {
+  AddCorsOriginRequest,
   AuditLogDto,
   AuditLogFilterRequest,
   CreateRoleRequest,
@@ -10,7 +11,9 @@ import type {
   PagedResult,
   PermissionDefinitionDto,
   RoleDto,
+  SystemRuntimeSettingsDto,
   UpdateRolePermissionsRequest,
+  UpdateSystemRuntimeSettingsRequest,
   UpdateUserRequest,
   UserFilterRequest,
   UserListDto,
@@ -97,6 +100,67 @@ export async function getAuditLogs(
     http.get<GenericResult<PagedResult<AuditLogDto>>>(url, {
       params: cleanQueryParams(filter),
     }),
+  );
+}
+
+// --- Admin: System Runtime Settings ---
+async function resolveSystemSettingsUrl(): Promise<string> {
+  const manifest = await loadEndpointManifest();
+  const explicit = manifest.endpoints.adminSystemSettings?.url;
+  if (explicit) return explicit;
+
+  const base = manifest.baseUrl.replace(/\/+$/, "");
+  const pathBase = manifest.pathBase
+    ? `/${manifest.pathBase.replace(/^\/+|\/+$/g, "")}`
+    : "";
+  const prefix = manifest.routePrefix.replace(/^\/+|\/+$/g, "");
+  return `${base}${pathBase}/${prefix}/admin/system-settings`;
+}
+
+export async function getSystemSettings(): Promise<SystemRuntimeSettingsDto> {
+  const url = await resolveSystemSettingsUrl();
+  return unwrapResult(http.get<GenericResult<SystemRuntimeSettingsDto>>(url));
+}
+
+export async function updateSystemSettings(
+  request: UpdateSystemRuntimeSettingsRequest,
+): Promise<SystemRuntimeSettingsDto> {
+  const url = await resolveSystemSettingsUrl();
+  return unwrapResult(
+    http.put<GenericResult<SystemRuntimeSettingsDto>>(url, request),
+  );
+}
+
+export async function addCorsOrigin(
+  request: AddCorsOriginRequest,
+): Promise<SystemRuntimeSettingsDto> {
+  const url = await resolveSystemSettingsUrl();
+  return unwrapResult(
+    http.post<GenericResult<SystemRuntimeSettingsDto>>(
+      `${url}/cors-origins`,
+      request,
+    ),
+  );
+}
+
+export async function removeCorsOrigin(
+  origin: string,
+): Promise<SystemRuntimeSettingsDto> {
+  const url = await resolveSystemSettingsUrl();
+  return unwrapResult(
+    http.delete<GenericResult<SystemRuntimeSettingsDto>>(
+      `${url}/cors-origins`,
+      { params: { origin } },
+    ),
+  );
+}
+
+export async function resetSystemSettingsDefaults(): Promise<SystemRuntimeSettingsDto> {
+  const url = await resolveSystemSettingsUrl();
+  return unwrapResult(
+    http.post<GenericResult<SystemRuntimeSettingsDto>>(
+      `${url}/reset-defaults`,
+    ),
   );
 }
 

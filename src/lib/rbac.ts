@@ -34,6 +34,10 @@ export function canAccessAudit(user: CurrentUserDto | null): boolean {
   return isAdmin(user) && can(user, PERMISSIONS.AuditView);
 }
 
+export function canAccessSystemSettings(user: CurrentUserDto | null): boolean {
+  return isAdmin(user) && can(user, PERMISSIONS.SystemSettingsManage);
+}
+
 export function canAccessAnyExport(user: CurrentUserDto | null): boolean {
   return canAny(user, [
     PERMISSIONS.ExportDashboardView,
@@ -52,6 +56,7 @@ export function getFirstAdminRoute(user: CurrentUserDto | null): string | null {
   if (can(user, PERMISSIONS.UsersView)) return "/admin/users";
   if (can(user, PERMISSIONS.RolesView)) return "/admin/roles";
   if (canAccessAudit(user)) return "/admin/audit-logs";
+  if (canAccessSystemSettings(user)) return "/admin/system-settings";
   return null;
 }
 

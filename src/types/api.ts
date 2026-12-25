@@ -110,7 +110,9 @@ export interface ApiEndpointManifestDto {
   pathBase: string;
   routePrefix: string;
   chatHubUrl: string;
-  endpoints: Record<EndpointKey, EndpointLinkDto>;
+  endpoints: Record<EndpointKey, EndpointLinkDto> & {
+    adminSystemSettings?: EndpointLinkDto;
+  };
 }
 
 // --- Identity ---
@@ -235,6 +237,40 @@ export interface AuditLogFilterRequest extends PagedRequest {
   entityId?: string;
   fromDate?: string;
   toDate?: string;
+}
+
+// --- Admin: System Runtime Settings ---
+export interface SystemRuntimeSettingsDto {
+  baseUrl: string;
+  pathBase: string;
+  routePrefix: string;
+  chatHubPath: string;
+  allowedCorsOrigins: string[];
+  allowAllCorsOrigins: boolean;
+  enableSwagger: boolean;
+  tcmbTodayXmlUrl: string;
+  tcmbHistoricalXmlUrlTemplate: string;
+  notes: string | null;
+  requiresRestart: boolean;
+  updatedAt?: string | null;
+  updatedBy?: string | null;
+}
+
+export interface UpdateSystemRuntimeSettingsRequest {
+  baseUrl: string;
+  pathBase: string;
+  routePrefix: string;
+  chatHubPath: string;
+  allowedCorsOrigins: string[];
+  allowAllCorsOrigins: boolean;
+  enableSwagger: boolean;
+  tcmbTodayXmlUrl: string;
+  tcmbHistoricalXmlUrlTemplate: string;
+  notes?: string | null;
+}
+
+export interface AddCorsOriginRequest {
+  origin: string;
 }
 
 // --- Export: Customers ---

@@ -69,6 +69,76 @@ export const createRoleSchema = z.object({
     .max(64, "Rol adı en fazla 64 karakter olabilir."),
 });
 
+export function isValidAbsoluteHttpUrl(
+  value: string,
+  allowTemplateBraces = false,
+): boolean {
+  const trimmed = value.trim();
+  if (!trimmed) return false;
+  const candidate = allowTemplateBraces
+    ? trimmed.replace(/\{[^}]+\}/g, "20260101")
+    : trimmed;
+  try {
+    const parsed = new URL(candidate);
+    return parsed.protocol === "http:" || parsed.protocol === "https:";
+  } catch {
+    return false;
+  }
+}
+
+export const corsOriginSchema = z.object({
+  origin: z
+    .string()
+    .trim()
+    .refine(
+      (v) => isValidAbsoluteHttpUrl(v),
+      "Geçerli bir mutlak http:// veya https:// adresi giriniz.",
+    ),
+});
+
+export const updateSystemRuntimeSettingsSchema = z.object({
+  baseUrl: z
+    .string()
+    .trim()
+    .refine(
+      (v) => isValidAbsoluteHttpUrl(v),
+      "Base URL geçerli bir http:// veya https:// adresi olmalıdır.",
+    ),
+  pathBase: z.string().trim(),
+  routePrefix: z.string().trim().min(1, "Route prefix zorunludur."),
+  chatHubPath: z
+    .string()
+    .trim()
+    .min(1, "Chat hub path zorunludur.")
+    .refine((v) => v.startsWith("/"), "Chat hub path '/' ile başlamalıdır."),
+  allowedCorsOrigins: z.array(
+    z
+      .string()
+      .trim()
+      .refine(
+        (v) => isValidAbsoluteHttpUrl(v),
+        "Her CORS origin geçerli bir http:// veya https:// adresi olmalıdır.",
+      ),
+  ),
+  allowAllCorsOrigins: z.boolean(),
+  enableSwagger: z.boolean(),
+  tcmbTodayXmlUrl: z
+    .string()
+    .trim()
+    .refine(
+      (v) => isValidAbsoluteHttpUrl(v),
+      "TCMB güncel XML URL geçerli bir http:// veya https:// adresi olmalıdır.",
+    ),
+  tcmbHistoricalXmlUrlTemplate: z
+    .string()
+    .trim()
+    .refine(
+      (v) => isValidAbsoluteHttpUrl(v, true),
+      "TCMB geçmiş XML şablonu geçerli bir http:// veya https:// adresi olmalıdır.",
+    ),
+  notes: z.string().optional().nullable(),
+});
+
 export const exportCustomerSchema = z.object({
   companyName: z
     .string()

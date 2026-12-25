@@ -47,6 +47,7 @@ const ROUTE_LABELS: Record<string, string> = {
   "/admin/users": "Kullanıcılar",
   "/admin/roles": "Roller & Yetkiler",
   "/admin/audit-logs": "Denetim Kayıtları",
+  "/admin/system-settings": "Sistem & API Ayarları",
 };
 
 interface QuickRoute {
@@ -91,7 +92,8 @@ export function Topbar({
   const navigate = useSmoothNavigate();
   const { isNavigating } = useNavigationProgress();
   const isFetching = useIsFetching();
-  const { user, logout, can, canAccessAudit } = useAuth();
+  const { user, logout, can, canAccessAudit, canAccessSystemSettings } =
+    useAuth();
 
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
@@ -258,6 +260,14 @@ export function Topbar({
           visible: canAccessAudit,
         },
         {
+          label: "Sistem & API Ayarları",
+          group: "Sistem Yönetimi",
+          href: "/admin/system-settings",
+          icon: "pi pi-sliders-h",
+          keywords: "cors origin api url tcmb swagger restart",
+          visible: canAccessSystemSettings,
+        },
+        {
           label: "Modül Seçimi",
           group: "Genel",
           href: "/modules",
@@ -266,7 +276,7 @@ export function Topbar({
           visible: true,
         },
       ].filter((r) => r.visible),
-    [can, canAccessAudit],
+    [can, canAccessAudit, canAccessSystemSettings],
   );
 
   const filteredQuickRoutes = useMemo(() => {

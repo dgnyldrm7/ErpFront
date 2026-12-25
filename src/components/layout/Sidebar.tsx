@@ -37,7 +37,7 @@ export function Sidebar({
   const router = useRouter();
   const navigate = useSmoothNavigate();
   const { isNavigating, targetPath } = useNavigationProgress();
-  const { can, canAccessAudit } = useAuth();
+  const { can, canAccessAudit, canAccessSystemSettings } = useAuth();
 
   const navigateTo = useCallback(
     (href: string, label?: string) => {
@@ -149,10 +149,17 @@ export function Sidebar({
         href: "/admin/audit-logs",
         visible: canAccessAudit,
       },
+      {
+        id: "admin-system-settings",
+        label: "Sistem & API Ayarları",
+        icon: "pi pi-sliders-h",
+        href: "/admin/system-settings",
+        visible: canAccessSystemSettings,
+      },
     ].filter((item) => item.visible);
 
     return { overviewVisible, exportOps, financeOps, adminOps };
-  }, [can, canAccessAudit]);
+  }, [can, canAccessAudit, canAccessSystemSettings]);
 
   const menuItems = useMemo<MenuItem[]>(() => {
     const items: MenuItem[] = [];

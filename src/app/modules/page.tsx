@@ -212,9 +212,9 @@ const ERP_MODULES: ErpModuleCard[] = [
       "Kullanıcı hesapları, dinamik rol ve yetki matrisi ile Admin denetim kayıtlarını yönetin.",
     status: "active",
     href: "/admin/users",
-    screenCount: "3 ekran",
+    screenCount: "4 ekran",
     lastUpdate: "Güncel",
-    highlights: ["Kullanıcılar", "Roller & Yetkiler", "Audit Log"],
+    highlights: ["Kullanıcılar", "Roller", "Audit & CORS"],
   },
 ];
 
