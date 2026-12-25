@@ -1,0 +1,312 @@
+import { z } from "zod";
+
+export const loginSchema = z.object({
+  userNameOrEmail: z.string().trim().min(1, "Kullanıcı adı veya e-posta zorunludur."),
+  password: z.string().min(1, "Şifre zorunludur."),
+});
+
+const passwordRule = z
+  .string()
+  .min(8, "Şifre en az 8 karakter olmalıdır.")
+  .regex(/\d/, "Şifre en az 1 rakam içermelidir.");
+
+export const changePasswordSchema = z
+  .object({
+    currentPassword: z.string().min(1, "Mevcut şifre zorunludur."),
+    newPassword: passwordRule,
+    confirmPassword: z.string().min(1, "Şifre tekrarı zorunludur."),
+  })
+  .refine((data) => data.newPassword === data.confirmPassword, {
+    message: "Yeni şifreler eşleşmiyor.",
+    path: ["confirmPassword"],
+  });
+
+export const createUserSchema = z.object({
+  userName: z
+    .string()
+    .trim()
+    .min(3, "Kullanıcı adı en az 3 karakter olmalıdır.")
+    .max(64, "Kullanıcı adı en fazla 64 karakter olabilir."),
+  email: z
+    .string()
+    .trim()
+    .email("Geçerli bir e-posta adresi giriniz.")
+    .max(128, "E-posta en fazla 128 karakter olabilir."),
+  fullName: z
+    .string()
+    .trim()
+    .min(1, "Ad soyad zorunludur.")
+    .max(128, "Ad soyad en fazla 128 karakter olabilir."),
+  password: passwordRule,
+  department: z.string().max(100).optional().nullable(),
+  title: z.string().max(100).optional().nullable(),
+  isActive: z.boolean(),
+  roles: z.array(z.string()),
+});
+
+export const updateUserSchema = z.object({
+  email: z
+    .string()
+    .trim()
+    .email("Geçerli bir e-posta adresi giriniz.")
+    .max(128, "E-posta en fazla 128 karakter olabilir."),
+  fullName: z
+    .string()
+    .trim()
+    .min(1, "Ad soyad zorunludur.")
+    .max(128, "Ad soyad en fazla 128 karakter olabilir."),
+  department: z.string().max(100).optional().nullable(),
+  title: z.string().max(100).optional().nullable(),
+  isActive: z.boolean(),
+  roles: z.array(z.string()),
+});
+
+export const createRoleSchema = z.object({
+  name: z
+    .string()
+    .trim()
+    .min(2, "Rol adı en az 2 karakter olmalıdır.")
+    .max(64, "Rol adı en fazla 64 karakter olabilir."),
+});
+
+export const exportCustomerSchema = z.object({
+  companyName: z
+    .string()
+    .trim()
+    .min(1, "Firma adı zorunludur.")
+    .max(200, "Firma adı en fazla 200 karakter olabilir."),
+  contactPerson: z.string().optional().nullable(),
+  email: z
+    .string()
+    .trim()
+    .refine(
+      (v) => !v || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v),
+      "Geçerli bir e-posta adresi giriniz.",
+    )
+    .optional()
+    .nullable(),
+  phone: z.string().optional().nullable(),
+  countryCode: z
+    .string()
+    .trim()
+    .length(2, "Ülke kodu 2 harfli ISO kodu olmalıdır (örn: DE, GB, US)."),
+  countryName: z
+    .string()
+    .trim()
+    .min(1, "Ülke adı zorunludur.")
+    .max(100, "Ülke adı en fazla 100 karakter olabilir."),
+  tradeZone: z.enum(["EuropeanUnion", "EftaOrFta", "Other"]),
+  address: z.string().optional().nullable(),
+  taxOrEoriNumber: z.string().optional().nullable(),
+  defaultCurrency: z.enum(["USD", "EUR", "GBP", "TRY"]),
+  paymentTermDays: z
+    .number()
+    .int("Vade günü tam sayı olmalıdır.")
+    .min(0, "Vade günü 0 ile 365 arasında olmalıdır.")
+    .max(365, "Vade günü 0 ile 365 arasında olmalıdır."),
+  riskLimit: z.number().min(0, "Risk limiti negatif olamaz."),
+  notes: z.string().optional().nullable(),
+});
+
+export const logisticsContactSchema = z.object({
+  companyName: z.string().trim().min(1, "Firma adı zorunludur."),
+  contactFullName: z.string().trim().min(1, "İlgili kişi zorunludur."),
+  phone: z.string().optional().nullable(),
+  email: z
+    .string()
+    .trim()
+    .refine(
+      (v) => !v || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v),
+      "Geçerli bir e-posta adresi giriniz.",
+    )
+    .optional()
+    .nullable(),
+  transportModesNote: z.string().optional().nullable(),
+  notes: z.string().optional().nullable(),
+});
+
+export const supplierStockItemSchema = z.object({
+  supplierName: z.string().trim().min(1, "Tedarikçi adı zorunludur."),
+  productCode: z.string().optional().nullable(),
+  productName: z.string().trim().min(1, "Ürün adı zorunludur."),
+  color: z.string().optional().nullable(),
+  sizeOrWidth: z.string().optional().nullable(),
+  quantity: z.number().positive("Miktar 0'dan büyük olmalıdır."),
+  unit: z.string().trim().min(1, "Birim zorunludur."),
+  warehouse: z.string().optional().nullable(),
+  unitPrice: z.number().min(0, "Birim fiyat negatif olamaz.").optional().nullable(),
+  currency: z.enum(["USD", "EUR", "GBP", "TRY"]).optional().nullable(),
+  notes: z.string().optional().nullable(),
+});
+
+export const exportSampleSchema = z.object({
+  customerId: z.string().min(1, "Müşteri seçimi zorunludur."),
+  productDescription: z.string().trim().min(1, "Ürün açıklaması zorunludur."),
+  fabricOrMaterial: z.string().optional().nullable(),
+  color: z.string().optional().nullable(),
+  size: z.string().optional().nullable(),
+  quantity: z.number().positive("Miktar 0'dan büyük olmalıdır."),
+  unit: z.string().trim().min(1, "Birim zorunludur."),
+  courierCompany: z.string().optional().nullable(),
+  trackingNumber: z.string().optional().nullable(),
+  sentDate: z.string().optional().nullable(),
+  status: z.enum(["Preparing", "Sent", "Approved", "RevisionRequested", "Rejected"]),
+  notes: z.string().optional().nullable(),
+});
+
+export const updateSampleSchema = exportSampleSchema.omit({ customerId: true });
+
+export const convertSampleSchema = z.object({
+  currency: z.enum(["USD", "EUR", "GBP", "TRY"]),
+  incoterm: z.enum(["EXW", "FCA", "FOB", "CFR", "CIF", "DAP", "DDP"]),
+  paymentMethod: z.enum([
+    "Advance",
+    "LetterOfCredit",
+    "CashAgainstDocuments",
+    "CashAgainstGoods",
+    "OpenAccount",
+  ]),
+  unitPrice: z.number().positive("Birim satış fiyatı 0'dan büyük olmalıdır."),
+  unitCost: z.number().min(0, "Birim maliyet negatif olamaz."),
+  quantity: z.number().positive("Miktar 0'dan büyük olmalıdır."),
+  hsCode: z.string().optional().nullable(),
+  deliveryDeadline: z.string().optional().nullable(),
+  notes: z.string().optional().nullable(),
+});
+
+export const orderItemSchema = z.object({
+  productCode: z.string().optional().nullable(),
+  description: z.string().trim().min(1, "Kalem açıklaması zorunludur."),
+  hsCode: z.string().optional().nullable(),
+  originCountry: z.string().optional().nullable(),
+  color: z.string().optional().nullable(),
+  size: z.string().optional().nullable(),
+  quantity: z.number().positive("Miktar 0'dan büyük olmalıdır."),
+  unit: z.string().trim().min(1, "Birim zorunludur."),
+  unitPrice: z.number().min(0, "Birim fiyat negatif olamaz."),
+  unitCost: z.number().min(0, "Birim maliyet negatif olamaz."),
+});
+
+export const packingItemSchema = z
+  .object({
+    packageNumber: z.string().trim().min(1, "Koli/Paket no zorunludur."),
+    packageType: z.string().trim().min(1, "Paket tipi zorunludur."),
+    productDescription: z.string().trim().min(1, "Ürün açıklaması zorunludur."),
+    color: z.string().optional().nullable(),
+    size: z.string().optional().nullable(),
+    quantity: z.number().positive("Miktar 0'dan büyük olmalıdır."),
+    unit: z.string().trim().min(1, "Birim zorunludur."),
+    netWeightKg: z.number().min(0, "Net ağırlık negatif olamaz."),
+    grossWeightKg: z.number().min(0, "Brüt ağırlık negatif olamaz."),
+    lengthCm: z.number().min(0).optional().nullable(),
+    widthCm: z.number().min(0).optional().nullable(),
+    heightCm: z.number().min(0).optional().nullable(),
+    volumeCbm: z.number().min(0).optional().nullable(),
+  })
+  .refine((data) => data.grossWeightKg >= data.netWeightKg, {
+    message: "Brüt ağırlık net ağırlıktan küçük olamaz.",
+    path: ["grossWeightKg"],
+  });
+
+export const exportOrderHeaderSchema = z.object({
+  customerId: z.string().min(1, "Müşteri seçimi zorunludur."),
+  currency: z.enum(["USD", "EUR", "GBP", "TRY"]),
+  incoterm: z.enum(["EXW", "FCA", "FOB", "CFR", "CIF", "DAP", "DDP"]),
+  paymentMethod: z.enum([
+    "Advance",
+    "LetterOfCredit",
+    "CashAgainstDocuments",
+    "CashAgainstGoods",
+    "OpenAccount",
+  ]),
+  priority: z.enum(["Low", "Normal", "High", "Urgent"]),
+});
+
+export const orderExpenseSchema = z.object({
+  expenseType: z.enum([
+    "Freight",
+    "Insurance",
+    "Customs",
+    "BankFee",
+    "Storage",
+    "Commission",
+    "Other",
+  ]),
+  description: z.string().trim().min(1, "Masraf açıklaması zorunludur."),
+  amount: z.number().positive("Tutar 0'dan büyük olmalıdır."),
+  currency: z.enum(["USD", "EUR", "GBP", "TRY"]),
+  exchangeRateToTry: z.number().positive().optional().nullable(),
+  expenseDate: z.string().min(1, "Masraf tarihi zorunludur."),
+  invoiceOrReceiptNo: z.string().optional().nullable(),
+});
+
+export const orderPaymentSchema = z.object({
+  amount: z.number().positive("Tahsilat tutarı 0'dan büyük olmalıdır."),
+  currency: z.enum(["USD", "EUR", "GBP", "TRY"]),
+  exchangeRateToTry: z.number().positive().optional().nullable(),
+  paymentDate: z.string().min(1, "Ödeme tarihi zorunludur."),
+  dueDate: z.string().optional().nullable(),
+  paymentMethod: z.enum([
+    "Advance",
+    "LetterOfCredit",
+    "CashAgainstDocuments",
+    "CashAgainstGoods",
+    "OpenAccount",
+  ]),
+  referenceNumber: z.string().optional().nullable(),
+  notes: z.string().optional().nullable(),
+});
+
+export const createIbkbSchema = z.object({
+  exportOrderId: z.string().min(1, "Sipariş seçimi zorunludur."),
+  documentNumber: z.string().trim().min(1, "Belge numarası zorunludur."),
+  bankName: z.string().optional().nullable(),
+  actualDepartureDate: z.string().min(1, "Fiili çıkış tarihi zorunludur."),
+  expectedAmount: z.number().positive("Beklenen tutar 0'dan büyük olmalıdır."),
+  convertedAmount: z.number().min(0, "Bozdurulan tutar negatif olamaz."),
+  currency: z.enum(["USD", "EUR", "GBP", "TRY"]),
+  conversionRate: z.number().positive().optional().nullable(),
+  closedDate: z.string().optional().nullable(),
+  notes: z.string().optional().nullable(),
+});
+
+export const updateIbkbSchema = z.object({
+  documentNumber: z.string().trim().min(1, "Belge numarası zorunludur."),
+  bankName: z.string().optional().nullable(),
+  expectedAmount: z.number().positive("Beklenen tutar 0'dan büyük olmalıdır."),
+  convertedAmount: z.number().min(0, "Bozdurulan tutar negatif olamaz."),
+  conversionRate: z.number().positive().optional().nullable(),
+  closedDate: z.string().optional().nullable(),
+  status: z.enum(["Open", "PartiallyClosed", "Closed", "Overdue"]),
+  notes: z.string().optional().nullable(),
+});
+
+export const manualExchangeRateSchema = z.object({
+  currency: z.enum(["USD", "EUR", "GBP", "TRY"]),
+  rateDate: z.string().min(1, "Kur tarihi zorunludur."),
+  forexBuying: z.number().positive("Döviz alış kuru 0'dan büyük olmalıdır."),
+  forexSelling: z.number().positive("Döviz satış kuru 0'dan büyük olmalıdır."),
+  banknoteBuying: z.number().positive().optional().nullable(),
+  banknoteSelling: z.number().positive().optional().nullable(),
+});
+
+export function validateWithZod<T>(
+  schema: z.ZodType<T>,
+  data: unknown,
+): { success: true; data: T } | { success: false; fieldErrors: Record<string, string> } {
+  const result = schema.safeParse(data);
+  if (result.success) {
+    return { success: true, data: result.data };
+  }
+
+  const fieldErrors: Record<string, string> = {};
+  for (const issue of result.error.issues) {
+    const key = String(issue.path[0] ?? "form");
+    if (!fieldErrors[key]) {
+      fieldErrors[key] = issue.message;
+    }
+  }
+
+  return { success: false, fieldErrors };
+}
+
