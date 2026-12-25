@@ -5,6 +5,7 @@ import axios, {
 } from "axios";
 import { ensureEndpointUrl } from "@/lib/endpoints";
 import { ApiError, extractBlobApiError } from "@/lib/errors";
+import { serverStatus } from "@/lib/serverStatus";
 import { tokenStore } from "@/lib/tokenStore";
 import type { GenericResult, LoginResponse } from "@/types/api";
 
@@ -33,8 +34,24 @@ http.interceptors.request.use((config) => {
 });
 
 http.interceptors.response.use(
-  (res) => res,
+  (res) => {
+    serverStatus.markOnline();
+    return res;
+  },
   async (error: AxiosError) => {
+    const status = error.response?.status;
+    if (!error.response) {
+      serverStatus.markServerUnreachable(
+        "ERP API sunucusuna şu anda ulaşılamıyor. Ağ, CORS veya SSL sertifikası ayarlarını kontrol edin.",
+        error.config?.url ?? null,
+      );
+    } else if (status === 502 || status === 503 || status === 504) {
+      serverStatus.markServerUnreachable(
+        `ERP API servisi geçici olarak yanıt veremiyor (HTTP ${status}).`,
+        error.config?.url ?? null,
+      );
+    }
+
     const original = error.config as
       | (InternalAxiosRequestConfig & { _retry?: boolean })
       | undefined;

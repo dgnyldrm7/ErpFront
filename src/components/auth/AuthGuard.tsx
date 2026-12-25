@@ -3,7 +3,7 @@
 import { useEffect } from "react";
 import type { ReactNode } from "react";
 import { useRouter } from "next/navigation";
-import { Button } from "primereact/button";
+import { SystemStatusView } from "@/components/shared/SystemStatusView";
 import { useAuth } from "@/features/auth/AuthContext";
 import { getDiscoveryUrl } from "@/lib/endpoints";
 
@@ -38,39 +38,18 @@ export function AuthGuard({ children }: { children: ReactNode }) {
             </div>
           </div>
         ) : manifestError ? (
-          <div className="flex min-h-screen w-full items-center justify-center bg-slate-50 px-4">
-            <div className="w-full max-w-md rounded-2xl border border-red-200 bg-white p-7 text-center shadow-sm">
-              <span className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-full bg-red-50 text-red-600">
-                <i className="pi pi-server text-xl" />
-              </span>
-              <h1 className="m-0 text-base font-semibold text-slate-900">
-                API Sunucusuna Ulaşılamıyor
-              </h1>
-              <p className="m-0 mt-2 text-xs leading-relaxed text-slate-600">
-                {manifestError}
-              </p>
-              <p className="m-0 mt-2 break-all rounded-lg bg-slate-50 px-3 py-2 font-mono text-[11px] text-slate-500">
-                {getDiscoveryUrl()}
-              </p>
-              <div className="mt-5 flex items-center justify-center gap-2">
-                <Button
-                  type="button"
-                  label="Tekrar Dene"
-                  icon="pi pi-refresh"
-                  size="small"
-                  onClick={() => void retryManifest()}
-                />
-                <Button
-                  type="button"
-                  label="Giriş Ekranı"
-                  severity="secondary"
-                  outlined
-                  size="small"
-                  onClick={() => router.push("/login")}
-                />
-              </div>
-            </div>
-          </div>
+          <SystemStatusView
+            variant="server-unreachable"
+            technicalDetail={manifestError}
+            endpointUrl={getDiscoveryUrl()}
+            onRetry={() => void retryManifest()}
+            secondaryAction={{
+              label: "Giriş Ekranı",
+              icon: "pi pi-sign-in",
+              onClick: () => router.push("/login"),
+            }}
+            showBackButton={false}
+          />
         ) : (
           <div className="flex min-h-screen w-full items-center justify-center bg-slate-50 px-4">
             <div className="flex items-center gap-2 text-sm text-slate-500">

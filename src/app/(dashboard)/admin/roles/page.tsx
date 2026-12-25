@@ -11,6 +11,7 @@ import { Skeleton } from "primereact/skeleton";
 import { Tag } from "primereact/tag";
 import { PermissionGate } from "@/components/auth/PermissionGate";
 import { FormField } from "@/components/shared/FormField";
+import { QueryErrorState } from "@/components/shared/QueryErrorState";
 import {
   createRole,
   deleteRole,
@@ -174,7 +175,19 @@ function RolesContent() {
         ) : null}
       </div>
 
-      <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
+      {(rolesQuery.isError && !rolesQuery.data) ||
+      (permsQuery.isError && !permsQuery.data) ? (
+        <QueryErrorState
+          error={rolesQuery.error ?? permsQuery.error}
+          entityName="Roller & Yetkiler"
+          onRetry={() => {
+            void rolesQuery.refetch();
+            void permsQuery.refetch();
+          }}
+          retrying={rolesQuery.isFetching || permsQuery.isFetching}
+        />
+      ) : (
+        <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
         {/* Sol Rol Listesi */}
         <div className="rounded-xl border border-slate-200 bg-white p-4 lg:col-span-4">
           <h2 className="m-0 mb-3 text-sm font-semibold text-slate-800">
@@ -349,6 +362,7 @@ function RolesContent() {
           )}
         </div>
       </div>
+      )}
 
       <Dialog
         header="Yeni Rol Oluştur"

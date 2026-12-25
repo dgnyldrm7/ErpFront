@@ -17,6 +17,7 @@ import { DetailDrawer } from "@/components/shared/DetailDrawer";
 import { ErpDataTable } from "@/components/shared/ErpDataTable";
 import type { ErpColumnDef } from "@/components/shared/ErpDataTable";
 import { FormField } from "@/components/shared/FormField";
+import { QueryErrorState } from "@/components/shared/QueryErrorState";
 import { useAuth } from "@/features/auth/AuthContext";
 import {
   createIbkbRecord,
@@ -358,7 +359,15 @@ function IbkbContent() {
         </div>
       </div>
 
-      <ErpDataTable<ExportIbkbDabDto>
+      {ibkbQuery.isError && !ibkbQuery.data ? (
+        <QueryErrorState
+          error={ibkbQuery.error}
+          entityName="İBKB / DAB Kayıtları"
+          onRetry={() => void ibkbQuery.refetch()}
+          retrying={ibkbQuery.isFetching}
+        />
+      ) : (
+        <ErpDataTable<ExportIbkbDabDto>
         data={records}
         columns={columns}
         dataKey="id"
@@ -436,6 +445,7 @@ function IbkbContent() {
             : undefined
         }
       />
+      )}
 
       <DetailDrawer
         visible={drawerOpen}

@@ -8,6 +8,7 @@ import { TabPanel, TabView } from "primereact/tabview";
 import { Tag } from "primereact/tag";
 import { PermissionGate } from "@/components/auth/PermissionGate";
 import { useSmoothNavigate } from "@/components/layout/NavigationProgress";
+import { QueryErrorState } from "@/components/shared/QueryErrorState";
 import {
   getDashboardAlerts,
   getDashboardSummary,
@@ -109,6 +110,20 @@ function DashboardContent() {
 
   const summary = summaryQuery.data;
   const alerts = alertsQuery.data;
+
+  if (summaryQuery.isError && !summary) {
+    return (
+      <QueryErrorState
+        error={summaryQuery.error}
+        entityName="İhracat Özet"
+        onRetry={() => {
+          void summaryQuery.refetch();
+          void alertsQuery.refetch();
+        }}
+        retrying={summaryQuery.isFetching || alertsQuery.isFetching}
+      />
+    );
+  }
 
   const kpiCards = [
     {

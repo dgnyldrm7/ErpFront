@@ -17,6 +17,8 @@ import { useSmoothNavigate } from "@/components/layout/NavigationProgress";
 import { DetailDrawer } from "@/components/shared/DetailDrawer";
 import { FormField } from "@/components/shared/FormField";
 import { OrderDetailSkeleton } from "@/components/shared/PageSkeletons";
+import { QueryErrorState } from "@/components/shared/QueryErrorState";
+import { SystemStatusView } from "@/components/shared/SystemStatusView";
 import { useAuth } from "@/features/auth/AuthContext";
 import { getCustomers } from "@/features/export/customers/api";
 import { getLogisticsContacts } from "@/features/export/logistics/api";
@@ -367,19 +369,33 @@ function OrderDetailClient() {
     return <OrderDetailSkeleton />;
   }
 
+  if (orderQuery.isError) {
+    return (
+      <QueryErrorState
+        error={orderQuery.error}
+        entityName="Sipariş"
+        onRetry={() => void orderQuery.refetch()}
+        retrying={orderQuery.isFetching}
+        backHref="/export/orders"
+        backLabel="Siparişlere Dön"
+      />
+    );
+  }
+
   const order = orderQuery.data;
   if (!order) {
     return (
-      <div className="rounded-xl border border-slate-200 bg-white p-10 text-center">
-        <p className="m-0 text-sm text-slate-600">Sipariş bulunamadı.</p>
-        <Button
-          type="button"
-          label="Siparişlere Dön"
-          size="small"
-          className="mt-4"
-          onClick={() => navigate("/export/orders", "Siparişler")}
-        />
-      </div>
+      <SystemStatusView
+        variant="not-found"
+        embedded
+        title="Sipariş Bulunamadı"
+        description="Aradığınız sipariş silinmiş olabilir veya geçersiz bir sipariş bağlantısına erişmeye çalışıyor olabilirsiniz."
+        primaryAction={{
+          label: "Siparişlere Dön",
+          icon: "pi pi-list",
+          onClick: () => navigate("/export/orders", "Siparişler"),
+        }}
+      />
     );
   }
 

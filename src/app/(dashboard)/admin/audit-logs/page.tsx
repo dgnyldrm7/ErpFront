@@ -9,6 +9,7 @@ import { PermissionGate } from "@/components/auth/PermissionGate";
 import { DetailDrawer } from "@/components/shared/DetailDrawer";
 import { ErpDataTable } from "@/components/shared/ErpDataTable";
 import type { ErpColumnDef } from "@/components/shared/ErpDataTable";
+import { QueryErrorState } from "@/components/shared/QueryErrorState";
 import { getAuditLogs } from "@/features/admin/api";
 import { PERMISSIONS } from "@/lib/constants";
 import { formatDateTime, toApiDate, tryFormatJson } from "@/lib/formatters";
@@ -139,7 +140,15 @@ function AuditLogsContent() {
         </p>
       </div>
 
-      <ErpDataTable<AuditLogDto>
+      {logsQuery.isError && !logsQuery.data ? (
+        <QueryErrorState
+          error={logsQuery.error}
+          entityName="Denetim Kayıtları"
+          onRetry={() => void logsQuery.refetch()}
+          retrying={logsQuery.isFetching}
+        />
+      ) : (
+        <ErpDataTable<AuditLogDto>
         data={logsQuery.data?.items ?? []}
         columns={columns}
         dataKey="id"
@@ -240,6 +249,7 @@ function AuditLogsContent() {
         }
         onRowClick={(r) => setSelectedLog(r)}
       />
+      )}
 
       <DetailDrawer
         visible={Boolean(selectedLog)}

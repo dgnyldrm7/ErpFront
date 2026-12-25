@@ -15,6 +15,7 @@ import { Button } from "primereact/button";
 import { InputText } from "primereact/inputtext";
 import { ProgressBar } from "primereact/progressbar";
 import { AuthGuard } from "@/components/auth/AuthGuard";
+import { ConnectivityBanner } from "@/components/layout/ConnectivityBanner";
 import { StatusTag } from "@/components/shared/StatusTag";
 import type { ErpStatusKey } from "@/components/shared/StatusTag";
 import { useAuth } from "@/features/auth/AuthContext";
@@ -782,6 +783,7 @@ function ModulesContent() {
 
   return (
     <div className="min-h-screen bg-slate-50">
+      <ConnectivityBanner />
       <main className="mx-auto max-w-7xl px-5 py-8 sm:px-8 sm:py-10">
         {/* Sade Üst Kimlik Satırı (Navbar Yok) */}
         <div className="flex flex-wrap items-center justify-between gap-4">

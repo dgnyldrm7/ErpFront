@@ -15,6 +15,7 @@ import { DetailDrawer } from "@/components/shared/DetailDrawer";
 import { ErpDataTable } from "@/components/shared/ErpDataTable";
 import type { ErpColumnDef } from "@/components/shared/ErpDataTable";
 import { FormField } from "@/components/shared/FormField";
+import { QueryErrorState } from "@/components/shared/QueryErrorState";
 import {
   createUser,
   deleteUser,
@@ -266,7 +267,15 @@ function UsersContent() {
         ) : null}
       </div>
 
-      <ErpDataTable<UserListDto>
+      {usersQuery.isError && !usersQuery.data ? (
+        <QueryErrorState
+          error={usersQuery.error}
+          entityName="Kullanıcı Listesi"
+          onRetry={() => void usersQuery.refetch()}
+          retrying={usersQuery.isFetching}
+        />
+      ) : (
+        <ErpDataTable<UserListDto>
         data={usersQuery.data?.items ?? []}
         columns={columns}
         dataKey="id"
@@ -379,6 +388,7 @@ function UsersContent() {
             : undefined
         }
       />
+      )}
 
       <DetailDrawer
         visible={drawerOpen}

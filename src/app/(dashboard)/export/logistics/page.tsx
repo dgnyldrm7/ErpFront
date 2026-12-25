@@ -11,6 +11,7 @@ import { DetailDrawer } from "@/components/shared/DetailDrawer";
 import { ErpDataTable } from "@/components/shared/ErpDataTable";
 import type { ErpColumnDef } from "@/components/shared/ErpDataTable";
 import { FormField } from "@/components/shared/FormField";
+import { QueryErrorState } from "@/components/shared/QueryErrorState";
 import { useAuth } from "@/features/auth/AuthContext";
 import {
   createLogisticsContact,
@@ -169,7 +170,15 @@ function LogisticsContent() {
         ) : null}
       </div>
 
-      <ErpDataTable<LogisticsContactDto>
+      {query.isError && !query.data ? (
+        <QueryErrorState
+          error={query.error}
+          entityName="Lojistik Kontakları"
+          onRetry={() => void query.refetch()}
+          retrying={query.isFetching}
+        />
+      ) : (
+        <ErpDataTable<LogisticsContactDto>
         data={query.data?.items ?? []}
         columns={columns}
         dataKey="id"
@@ -254,6 +263,7 @@ function LogisticsContent() {
             : undefined
         }
       />
+      )}
 
       <DetailDrawer
         visible={drawerOpen}

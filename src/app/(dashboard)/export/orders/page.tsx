@@ -15,6 +15,7 @@ import { ErpDataTable } from "@/components/shared/ErpDataTable";
 import type { ErpColumnDef } from "@/components/shared/ErpDataTable";
 import { FormField } from "@/components/shared/FormField";
 import { TablePageSkeleton } from "@/components/shared/PageSkeletons";
+import { QueryErrorState } from "@/components/shared/QueryErrorState";
 import { useAuth } from "@/features/auth/AuthContext";
 import { getCustomers } from "@/features/export/customers/api";
 import {
@@ -312,7 +313,15 @@ function OrdersListContent() {
         </div>
       </div>
 
-      <ErpDataTable<ExportOrderListDto>
+      {ordersQuery.isError && !ordersQuery.data ? (
+        <QueryErrorState
+          error={ordersQuery.error}
+          entityName="Sipariş Listesi"
+          onRetry={() => void ordersQuery.refetch()}
+          retrying={ordersQuery.isFetching}
+        />
+      ) : (
+        <ErpDataTable<ExportOrderListDto>
         data={ordersQuery.data?.items ?? []}
         columns={columns}
         dataKey="id"
@@ -474,6 +483,7 @@ function OrdersListContent() {
           </>
         )}
       />
+      )}
 
       <CreateOrderDrawer
         visible={createOpen}

@@ -8,6 +8,7 @@ import { InputText } from "primereact/inputtext";
 import { Skeleton } from "primereact/skeleton";
 import { PermissionGate } from "@/components/auth/PermissionGate";
 import { useSmoothNavigate } from "@/components/layout/NavigationProgress";
+import { QueryErrorState } from "@/components/shared/QueryErrorState";
 import { useAuth } from "@/features/auth/AuthContext";
 import { getKanbanBoard } from "@/features/export/orders/api";
 import { CreateOrderDrawer } from "@/features/export/orders/CreateOrderDrawer";
@@ -146,6 +147,13 @@ function KanbanPageContent() {
             </div>
           ))}
         </div>
+      ) : boardQuery.isError ? (
+        <QueryErrorState
+          error={boardQuery.error}
+          entityName="Kanban Panosu"
+          onRetry={() => void boardQuery.refetch()}
+          retrying={boardQuery.isFetching}
+        />
       ) : boardQuery.data ? (
         <ExportKanbanBoard
           initialBoard={boardQuery.data}

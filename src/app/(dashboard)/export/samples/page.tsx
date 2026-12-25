@@ -17,6 +17,7 @@ import { DetailDrawer } from "@/components/shared/DetailDrawer";
 import { ErpDataTable } from "@/components/shared/ErpDataTable";
 import type { ErpColumnDef } from "@/components/shared/ErpDataTable";
 import { FormField } from "@/components/shared/FormField";
+import { QueryErrorState } from "@/components/shared/QueryErrorState";
 import { useAuth } from "@/features/auth/AuthContext";
 import { getCustomers } from "@/features/export/customers/api";
 import {
@@ -388,7 +389,15 @@ function SamplesContent() {
         ) : null}
       </div>
 
-      <ErpDataTable<ExportSampleDto>
+      {samplesQuery.isError && !samplesQuery.data ? (
+        <QueryErrorState
+          error={samplesQuery.error}
+          entityName="Numune Listesi"
+          onRetry={() => void samplesQuery.refetch()}
+          retrying={samplesQuery.isFetching}
+        />
+      ) : (
+        <ErpDataTable<ExportSampleDto>
         data={samplesQuery.data?.items ?? []}
         columns={columns}
         dataKey="id"
@@ -539,6 +548,7 @@ function SamplesContent() {
           </>
         )}
       />
+      )}
 
       {/* Numune Create/Edit Drawer */}
       <DetailDrawer

@@ -18,6 +18,7 @@ import { DetailDrawer } from "@/components/shared/DetailDrawer";
 import { ErpDataTable } from "@/components/shared/ErpDataTable";
 import type { ErpColumnDef } from "@/components/shared/ErpDataTable";
 import { FormField } from "@/components/shared/FormField";
+import { QueryErrorState } from "@/components/shared/QueryErrorState";
 import { useAuth } from "@/features/auth/AuthContext";
 import {
   compareSupplierStocks,
@@ -383,6 +384,14 @@ function SupplierStocksContent() {
       <div className="rounded-xl border border-slate-200 bg-white p-4">
         <TabView>
           <TabPanel header="Stok Kalemleri">
+            {stocksQuery.isError && !stocksQuery.data ? (
+              <QueryErrorState
+                error={stocksQuery.error}
+                entityName="Tedarikçi Stokları"
+                onRetry={() => void stocksQuery.refetch()}
+                retrying={stocksQuery.isFetching}
+              />
+            ) : (
             <ErpDataTable<SupplierStockItemDto>
               data={stocksQuery.data?.items ?? []}
               columns={stockColumns}
@@ -498,6 +507,7 @@ function SupplierStocksContent() {
                   : undefined
               }
             />
+            )}
           </TabPanel>
 
           <TabPanel header="Tedarikçi Karşılaştırma">

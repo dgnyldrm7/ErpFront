@@ -2,6 +2,7 @@
 
 import { Suspense, useState } from "react";
 import type { ReactNode } from "react";
+import { ConnectivityBanner } from "@/components/layout/ConnectivityBanner";
 import { useNavigationProgress } from "@/components/layout/NavigationProgress";
 import { Sidebar } from "@/components/layout/Sidebar";
 import { Topbar } from "@/components/layout/Topbar";
@@ -70,6 +71,8 @@ export function DashboardShell({ children }: { children: ReactNode }) {
             onOpenMobileMenu={() => setMobileDrawerOpen(true)}
           />
         </Suspense>
+
+        <ConnectivityBanner />
 
         <DashboardMainContent>{children}</DashboardMainContent>
       </div>

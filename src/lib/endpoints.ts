@@ -3,6 +3,7 @@ import type {
   EndpointKey,
   GenericResult,
 } from "@/types/api";
+import { serverStatus } from "@/lib/serverStatus";
 
 const DEFAULT_DISCOVERY_URL = "https://localhost:7235/api/system/endpoints";
 
@@ -59,7 +60,15 @@ export async function loadEndpointManifest(
       }
 
       cachedManifest = json.data;
+      serverStatus.markOnline();
       return json.data;
+    } catch (error) {
+      const message =
+        error instanceof Error
+          ? error.message
+          : "ERP API sunucusuna bağlanılamadı.";
+      serverStatus.markServerUnreachable(message, discoveryUrl);
+      throw error;
     } finally {
       inflightPromise = null;
     }

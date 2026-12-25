@@ -12,6 +12,7 @@ import { InputNumber } from "primereact/inputnumber";
 import { Tag } from "primereact/tag";
 import { PermissionGate } from "@/components/auth/PermissionGate";
 import { FormField } from "@/components/shared/FormField";
+import { QueryErrorState } from "@/components/shared/QueryErrorState";
 import { useAuth } from "@/features/auth/AuthContext";
 import {
   getExchangeRates,
@@ -136,6 +137,15 @@ function ExchangeRatesContent() {
         </div>
       </div>
 
+      {ratesQuery.isError && !ratesQuery.data ? (
+        <QueryErrorState
+          error={ratesQuery.error}
+          entityName="Döviz Kurları"
+          onRetry={() => void ratesQuery.refetch()}
+          retrying={ratesQuery.isFetching}
+        />
+      ) : (
+        <>
       {/* Kur Kartları */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
         {rates.map((rate) => (
@@ -238,6 +248,8 @@ function ExchangeRatesContent() {
           />
         </DataTable>
       </div>
+        </>
+      )}
 
       <Dialog
         header="Manuel Döviz Kuru Girişi"

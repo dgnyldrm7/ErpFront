@@ -14,6 +14,7 @@ import { DetailDrawer } from "@/components/shared/DetailDrawer";
 import { ErpDataTable } from "@/components/shared/ErpDataTable";
 import type { ErpColumnDef } from "@/components/shared/ErpDataTable";
 import { FormField } from "@/components/shared/FormField";
+import { QueryErrorState } from "@/components/shared/QueryErrorState";
 import { useAuth } from "@/features/auth/AuthContext";
 import {
   createCustomer,
@@ -282,7 +283,15 @@ function CustomersContent() {
         ) : null}
       </div>
 
-      <ErpDataTable<ExportCustomerDto>
+      {customersQuery.isError && !customersQuery.data ? (
+        <QueryErrorState
+          error={customersQuery.error}
+          entityName="Müşteri Listesi"
+          onRetry={() => void customersQuery.refetch()}
+          retrying={customersQuery.isFetching}
+        />
+      ) : (
+        <ErpDataTable<ExportCustomerDto>
         data={customersQuery.data?.items ?? []}
         columns={columns}
         dataKey="id"
@@ -383,6 +392,7 @@ function CustomersContent() {
           </>
         )}
       />
+      )}
 
       <DetailDrawer
         visible={drawerOpen}

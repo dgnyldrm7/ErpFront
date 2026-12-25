@@ -51,6 +51,7 @@ export default function LoginPage() {
   const [password, setPassword] = useState<string>("");
   const [rememberMe, setRememberMe] = useState<boolean>(true);
   const [formError, setFormError] = useState<string | null>(null);
+  const [isConnectionError, setIsConnectionError] = useState<boolean>(false);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [submitting, setSubmitting] = useState<boolean>(false);
 
@@ -63,6 +64,7 @@ export default function LoginPage() {
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     setFormError(null);
+    setIsConnectionError(false);
 
     const validation = validateWithZod(loginSchema, {
       userNameOrEmail,
@@ -80,6 +82,7 @@ export default function LoginPage() {
       router.replace("/modules");
     } catch (error) {
       const apiErr = extractApiError(error);
+      setIsConnectionError(apiErr.status === 0 || apiErr.status >= 502);
       setFormError(apiErr.detail);
     } finally {
       setSubmitting(false);
@@ -193,28 +196,48 @@ export default function LoginPage() {
           {manifestError ? (
             <div
               role="alert"
-              className="mb-4 space-y-2 rounded-lg border border-amber-200 bg-amber-50 px-3.5 py-3 text-xs text-amber-800"
+              className="mb-4 space-y-3 rounded-xl border border-red-200 bg-red-50/70 p-4 text-xs text-red-900"
             >
-              <div className="flex items-start gap-2">
-                <i className="pi pi-exclamation-triangle mt-0.5 shrink-0 text-xs" />
-                <div className="min-w-0">
-                  <p className="m-0 font-semibold">
-                    API Discovery bağlantısı kurulamadı
+              <div className="flex items-start gap-2.5">
+                <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-red-100 text-red-600">
+                  <i className="pi pi-server text-xs" />
+                </span>
+                <div className="min-w-0 space-y-1">
+                  <p className="m-0 font-semibold text-red-900">
+                    ERP Sunucusuna Ulaşılamıyor
                   </p>
-                  <p className="m-0 mt-0.5 break-all text-[11px] opacity-90">
+                  <p className="m-0 text-[11px] leading-relaxed text-red-800/90">
+                    Backend API servisinin çalıştığından ve ağ/SSL ayarlarının
+                    doğru olduğundan emin olun.
+                  </p>
+                  <p className="m-0 break-all rounded bg-white/80 px-2 py-1 font-mono text-[10px] text-slate-600 border border-red-100">
                     {getDiscoveryUrl()}
                   </p>
                 </div>
               </div>
-              <Button
-                type="button"
-                label="Bağlantıyı Tekrar Dene"
-                icon="pi pi-refresh"
-                size="small"
-                severity="warning"
-                outlined
-                onClick={() => void retryManifest()}
-              />
+              <div className="flex flex-wrap items-center gap-2">
+                <Button
+                  type="button"
+                  label="Bağlantıyı Tekrar Dene"
+                  icon="pi pi-refresh"
+                  size="small"
+                  severity="danger"
+                  outlined
+                  loading={isBootstrapping}
+                  onClick={() => void retryManifest()}
+                />
+                {getDiscoveryUrl().startsWith("https://localhost") ? (
+                  <a
+                    href={getDiscoveryUrl()}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1 text-[11px] font-semibold text-red-800 hover:underline"
+                  >
+                    <i className="pi pi-external-link text-[10px]" />
+                    <span>API Adresini Yeni Sekmede Aç</span>
+                  </a>
+                ) : null}
+              </div>
             </div>
           ) : null}
 
@@ -226,10 +249,25 @@ export default function LoginPage() {
             {formError ? (
               <div
                 role="alert"
-                className="flex items-start gap-2 rounded-lg border border-red-200 bg-red-50 px-3 py-2.5 text-xs text-red-700"
+                className={`flex items-start gap-2 rounded-lg border px-3 py-2.5 text-xs ${
+                  isConnectionError
+                    ? "border-amber-200 bg-amber-50 text-amber-900"
+                    : "border-red-200 bg-red-50 text-red-700"
+                }`}
               >
-                <i className="pi pi-exclamation-circle mt-0.5 shrink-0 text-xs" />
-                <span>{formError}</span>
+                <i
+                  className={`pi mt-0.5 shrink-0 text-xs ${
+                    isConnectionError ? "pi-wifi" : "pi-exclamation-circle"
+                  }`}
+                />
+                <div className="min-w-0">
+                  {isConnectionError ? (
+                    <span className="block font-semibold">
+                      Sunucu Bağlantı Sorunu
+                    </span>
+                  ) : null}
+                  <span>{formError}</span>
+                </div>
               </div>
             ) : null}
 
