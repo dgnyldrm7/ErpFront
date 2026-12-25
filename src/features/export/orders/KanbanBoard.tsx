@@ -1,16 +1,22 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useSyncExternalStore } from "react";
+import { createPortal } from "react-dom";
 import {
   DndContext,
   DragOverlay,
   PointerSensor,
   closestCorners,
+  pointerWithin,
   useDroppable,
   useSensor,
   useSensors,
 } from "@dnd-kit/core";
-import type { DragEndEvent, DragStartEvent } from "@dnd-kit/core";
+import type {
+  CollisionDetection,
+  DragEndEvent,
+  DragStartEvent,
+} from "@dnd-kit/core";
 import {
   SortableContext,
   arrayMove,
@@ -37,6 +43,16 @@ import type {
 const COL_PREFIX = "col:";
 const toColId = (status: ExportOrderStatus) => `${COL_PREFIX}${status}`;
 const isColId = (id: string) => id.startsWith(COL_PREFIX);
+
+const emptySubscribe = () => () => {};
+
+const kanbanCollisionDetection: CollisionDetection = (args) => {
+  const pointerCollisions = pointerWithin(args);
+  if (pointerCollisions.length > 0) {
+    return pointerCollisions;
+  }
+  return closestCorners(args);
+};
 
 function resolveDropTarget(
   columns: KanbanColumnDto[],
@@ -136,6 +152,11 @@ export function ExportKanbanBoard({
   );
   const [activeCard, setActiveCard] = useState<KanbanCardDto | null>(null);
   const [isSaving, setIsSaving] = useState(false);
+  const isClient = useSyncExternalStore(
+    emptySubscribe,
+    () => true,
+    () => false,
+  );
 
   const board = optimisticBoard ?? initialBoard;
 
@@ -212,8 +233,9 @@ export function ExportKanbanBoard({
   return (
     <DndContext
       sensors={sensors}
-      collisionDetection={closestCorners}
+      collisionDetection={kanbanCollisionDetection}
       onDragStart={handleDragStart}
+      onDragCancel={() => setActiveCard(null)}
       onDragEnd={(e) => void handleDragEnd(e)}
     >
       <div className="flex gap-3.5 overflow-x-auto pb-4">
@@ -227,9 +249,22 @@ export function ExportKanbanBoard({
         ))}
       </div>
 
-      <DragOverlay>
-        {activeCard ? <KanbanCardView card={activeCard} isDragging /> : null}
-      </DragOverlay>
+      {isClient
+        ? createPortal(
+            <DragOverlay
+              zIndex={1000}
+              dropAnimation={{
+                duration: 180,
+                easing: "cubic-bezier(0.18, 0.67, 0.6, 1.22)",
+              }}
+            >
+              {activeCard ? (
+                <KanbanCardView card={activeCard} isDragging />
+              ) : null}
+            </DragOverlay>,
+            document.body,
+          )
+        : null}
     </DndContext>
   );
 }
@@ -321,7 +356,11 @@ function SortableKanbanCard({
       {...attributes}
       {...listeners}
       onClick={onClick}
-      className={disabled ? "cursor-pointer" : "cursor-grab active:cursor-grabbing"}
+      className={
+        disabled
+          ? "cursor-pointer"
+          : "cursor-grab select-none touch-none active:cursor-grabbing"
+      }
     >
       <KanbanCardView card={card} />
     </div>
@@ -341,7 +380,7 @@ function KanbanCardView({
     <div
       className={`rounded-lg border bg-white p-3 transition-shadow ${
         isDragging
-          ? "border-blue-400 shadow-xl ring-2 ring-blue-500/40"
+          ? "cursor-grabbing select-none border-blue-400 shadow-xl ring-2 ring-blue-500/40"
           : "border-slate-200 shadow-xs hover:border-blue-300 hover:shadow-sm"
       }`}
     >
