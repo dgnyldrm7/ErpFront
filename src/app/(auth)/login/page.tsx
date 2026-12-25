@@ -107,20 +107,15 @@ export default function LoginPage() {
           <Image
             src={BRAND_LOGO_URL}
             alt={BRAND_NAME}
-            width={360}
-            height={120}
+            width={280}
+            height={280}
             unoptimized
             loading="eager"
-            className="h-28 w-auto object-contain"
+            className="h-32 w-auto object-contain drop-shadow-[0_0_18px_rgba(255,255,255,0.32)]"
           />
         </div>
 
         <div className="relative z-10 my-10 space-y-6">
-          <span className="inline-flex items-center gap-2 rounded-full border border-blue-400/25 bg-blue-500/10 px-3 py-1 text-xs font-medium text-blue-300">
-            <span className="h-1.5 w-1.5 rounded-full bg-blue-400" />
-            Modüler ERP v1 · API Entegre
-          </span>
-
           <div className="space-y-3">
             <h1 className="m-0 text-3xl font-semibold leading-tight tracking-tight text-white">
               Tüm kurumsal operasyonlarınız tek bir çalışma alanında.
@@ -163,11 +158,11 @@ export default function LoginPage() {
             <Image
               src={BRAND_LOGO_URL}
               alt={BRAND_NAME}
-              width={240}
-              height={80}
+              width={160}
+              height={160}
               unoptimized
               loading="eager"
-              className="h-20 w-auto object-contain"
+              className="h-16 w-auto object-contain"
             />
           </div>
 

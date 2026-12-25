@@ -792,11 +792,11 @@ function ModulesContent() {
             <Image
               src={BRAND_LOGO_URL}
               alt={BRAND_NAME}
-              width={240}
-              height={80}
+              width={160}
+              height={160}
               unoptimized
               loading="eager"
-              className="h-16 w-auto object-contain sm:h-20"
+              className="h-14 w-auto object-contain sm:h-16"
             />
             <span className="hidden h-5 w-px bg-slate-200 sm:inline-block" />
             <span className="hidden text-xs font-medium text-slate-500 sm:inline">

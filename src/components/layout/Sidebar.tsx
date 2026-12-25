@@ -262,22 +262,22 @@ export function Sidebar({
         <Image
           src={BRAND_LOGO_URL}
           alt={BRAND_NAME}
-          width={240}
-          height={80}
+          width={96}
+          height={96}
           unoptimized
           loading="eager"
-          className="h-12 w-16 object-contain"
+          className="h-10 w-10 object-contain"
         />
       ) : (
         <>
           <Image
             src={BRAND_LOGO_URL}
             alt={BRAND_NAME}
-            width={240}
-            height={80}
+            width={120}
+            height={120}
             unoptimized
             loading="eager"
-            className="h-14 w-auto shrink-0 object-contain"
+            className="h-12 w-auto shrink-0 object-contain"
           />
           <span className="h-5 w-px shrink-0 bg-slate-200" />
           <span className="truncate text-[11px] font-semibold uppercase tracking-wider text-slate-500">

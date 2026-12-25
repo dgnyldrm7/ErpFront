@@ -335,11 +335,11 @@ export function SystemStatusView({
           <Image
             src={BRAND_LOGO_URL}
             alt={BRAND_NAME}
-            width={240}
-            height={80}
+            width={160}
+            height={160}
             unoptimized
             loading="eager"
-            className="h-16 w-auto object-contain"
+            className="h-14 w-auto object-contain"
           />
           <span className="hidden h-5 w-px bg-slate-200 sm:inline-block" />
           <span className="hidden text-[11px] font-semibold uppercase tracking-wider text-slate-500 sm:inline">

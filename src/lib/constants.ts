@@ -16,7 +16,7 @@ import type {
 } from "@/types/api";
 
 export const BRAND_NAME = "MsbAlfa Plastik";
-export const BRAND_LOGO_URL = "https://msbalfa.com/Admin/MSBLOGO.png";
+export const BRAND_LOGO_URL = "/msb-logo.png";
 
 export type TagSeverity = NonNullable<TagProps["severity"]>;
 
