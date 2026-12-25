@@ -1,5 +1,6 @@
 "use client";
 
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Button } from "primereact/button";
 import { ProgressBar } from "primereact/progressbar";
@@ -111,6 +112,65 @@ function DashboardContent() {
   const summary = summaryQuery.data;
   const alerts = alertsQuery.data;
 
+  const [manualAlertTab, setManualAlertTab] = useState<number | null>(null);
+  const [highlightToken, setHighlightToken] = useState(0);
+  const highlightAlerts = highlightToken > 0;
+
+  const firstNonEmptyTabIndex = useMemo(() => {
+    if (!alerts) return 0;
+    const counts = [
+      alerts.missingDocuments.length,
+      alerts.upcomingAndOverduePayments.length,
+      alerts.ibkbDeadlines.length,
+      alerts.riskLimitAlerts.length,
+      alerts.loadingThisWeek.length,
+      alerts.lcExpiryAlerts.length,
+      alerts.expiringProformas.length,
+    ];
+    const idx = counts.findIndex((c) => c > 0);
+    return idx === -1 ? 0 : idx;
+  }, [alerts]);
+
+  const activeAlertTab = manualAlertTab ?? firstNonEmptyTabIndex;
+
+  const focusAlertsSection = useCallback(() => {
+    setManualAlertTab(null);
+    document
+      .getElementById("critical-alerts-section")
+      ?.scrollIntoView({ behavior: "smooth", block: "start" });
+    setHighlightToken((prev) => prev + 1);
+  }, []);
+
+  useEffect(() => {
+    if (highlightToken === 0) return;
+    const timer = window.setTimeout(() => {
+      setHighlightToken(0);
+    }, 1500);
+    return () => window.clearTimeout(timer);
+  }, [highlightToken]);
+
+  useEffect(() => {
+    const handleFocusEvent = () => {
+      focusAlertsSection();
+    };
+
+    window.addEventListener("erp:focus-alerts", handleFocusEvent);
+
+    let mountTimer: number | null = null;
+    if (window.location.hash === "#critical-alerts-section") {
+      mountTimer = window.setTimeout(() => {
+        focusAlertsSection();
+      }, 80);
+    }
+
+    return () => {
+      window.removeEventListener("erp:focus-alerts", handleFocusEvent);
+      if (mountTimer !== null) {
+        window.clearTimeout(mountTimer);
+      }
+    };
+  }, [focusAlertsSection]);
+
   if (summaryQuery.isError && !summary) {
     return (
       <QueryErrorState
@@ -176,9 +236,7 @@ function DashboardContent() {
           ? "bg-red-50 text-red-600"
           : "bg-slate-100 text-slate-500",
       onClick: () => {
-        document
-          .getElementById("critical-alerts-section")
-          ?.scrollIntoView({ behavior: "smooth" });
+        focusAlertsSection();
       },
     },
   ];
@@ -388,7 +446,11 @@ function DashboardContent() {
       {/* Kritik Uyarı Merkezi */}
       <section
         id="critical-alerts-section"
-        className="rounded-xl border border-slate-200 bg-white p-5"
+        className={`scroll-mt-20 rounded-xl border bg-white p-5 transition-shadow duration-300 ${
+          highlightAlerts
+            ? "border-blue-300 ring-2 ring-blue-400/70"
+            : "border-slate-200"
+        }`}
       >
         <div className="mb-3">
           <h2 className="m-0 text-base font-semibold text-slate-900">
@@ -407,7 +469,11 @@ function DashboardContent() {
             <Skeleton height="2.5rem" />
           </div>
         ) : alerts ? (
-          <TabView scrollable>
+          <TabView
+            scrollable
+            activeIndex={activeAlertTab}
+            onTabChange={(e) => setManualAlertTab(e.index)}
+          >
             <TabPanel
               header={tabHeader(
                 "Eksik Evrak",

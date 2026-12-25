@@ -479,50 +479,68 @@ export function Topbar({
                 </p>
               </div>
             ) : (
-              <div className="max-h-80 divide-y divide-slate-100 overflow-y-auto">
-                {flatAlerts.slice(0, 8).map((alert, idx) => (
+              <div className="flex flex-col">
+                <div className="max-h-80 divide-y divide-slate-100 overflow-y-auto">
+                  {flatAlerts.slice(0, 8).map((alert, idx) => (
+                    <button
+                      key={`${alert.category}-${alert.referenceId}-${idx}`}
+                      type="button"
+                      onClick={() => {
+                        notificationPanelRef.current?.hide();
+                        navigate(resolveAlertHref(alert), alert.referenceCode);
+                      }}
+                      className="flex w-full cursor-pointer flex-col gap-1 border-0 bg-transparent px-1 py-2.5 text-left transition-colors hover:bg-slate-50"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="truncate text-xs font-semibold text-slate-800">
+                          {alert.referenceCode}
+                        </span>
+                        <Tag
+                          value={ALERT_SEVERITY_META[alert.severity].label}
+                          severity={ALERT_SEVERITY_META[alert.severity].severity}
+                          className="text-[10px]"
+                        />
+                      </div>
+                      <span className="text-xs font-medium text-slate-700">
+                        {alert.title}
+                      </span>
+                      <span className="line-clamp-2 text-[11px] text-slate-500">
+                        {alert.message}
+                      </span>
+                      {alert.dueDate ? (
+                        <span className="text-[10px] text-slate-400">
+                          Tarih: {formatDate(alert.dueDate)}
+                        </span>
+                      ) : null}
+                    </button>
+                  ))}
+                </div>
+                <div className="mt-1 border-t border-slate-100 pt-2">
                   <button
-                    key={`${alert.category}-${alert.referenceId}-${idx}`}
                     type="button"
                     onClick={() => {
                       notificationPanelRef.current?.hide();
-                      navigate(resolveAlertHref(alert), alert.referenceCode);
+                      if (pathname === "/") {
+                        window.history.replaceState(
+                          null,
+                          "",
+                          "#critical-alerts-section",
+                        );
+                        window.dispatchEvent(
+                          new CustomEvent("erp:focus-alerts"),
+                        );
+                      } else {
+                        navigate(
+                          "/#critical-alerts-section",
+                          "Kritik Uyarı Merkezi",
+                        );
+                      }
                     }}
-                    className="flex w-full cursor-pointer flex-col gap-1 border-0 bg-transparent px-1 py-2.5 text-left transition-colors hover:bg-slate-50"
+                    className="w-full cursor-pointer rounded-md border-0 bg-blue-50 py-2 text-center text-xs font-semibold text-blue-700 transition-colors hover:bg-blue-100"
                   >
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="truncate text-xs font-semibold text-slate-800">
-                        {alert.referenceCode}
-                      </span>
-                      <Tag
-                        value={ALERT_SEVERITY_META[alert.severity].label}
-                        severity={ALERT_SEVERITY_META[alert.severity].severity}
-                        className="text-[10px]"
-                      />
-                    </div>
-                    <span className="text-xs font-medium text-slate-700">
-                      {alert.title}
-                    </span>
-                    <span className="line-clamp-2 text-[11px] text-slate-500">
-                      {alert.message}
-                    </span>
-                    {alert.dueDate ? (
-                      <span className="text-[10px] text-slate-400">
-                        Tarih: {formatDate(alert.dueDate)}
-                      </span>
-                    ) : null}
+                    Tüm Uyarıları Gör
                   </button>
-                ))}
-                <button
-                  type="button"
-                  onClick={() => {
-                    notificationPanelRef.current?.hide();
-                    navigate("/", "Genel Özet");
-                  }}
-                  className="mt-1 w-full cursor-pointer rounded-md border-0 bg-blue-50 py-2 text-center text-xs font-semibold text-blue-700 hover:bg-blue-100"
-                >
-                  Tüm Uyarıları Gör
-                </button>
+                </div>
               </div>
             )}
           </OverlayPanel>

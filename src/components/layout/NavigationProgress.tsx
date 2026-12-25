@@ -303,7 +303,14 @@ export function useSmoothNavigate(): (href: string, label?: string) => void {
           const url = new URL(href, window.location.origin);
           const currentFull = window.location.pathname + window.location.search;
           const targetFull = url.pathname + url.search;
-          if (currentFull === targetFull) return;
+          if (currentFull === targetFull) {
+            if (url.hash) {
+              document
+                .getElementById(url.hash.slice(1))
+                ?.scrollIntoView({ behavior: "smooth", block: "start" });
+            }
+            return;
+          }
         } catch {
           // proceed normally
         }
