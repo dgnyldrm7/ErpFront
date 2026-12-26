@@ -138,12 +138,12 @@ export function CreateRoomDialog({
         </FormField>
 
         <FormField
-          label="Oda Anahtarı (Slug)"
+          label="Oda Kodu"
           htmlFor="chat-room-key"
           required
           hint={
             roomKey
-              ? `Kaydedilecek anahtar: ${normalizeSlug(roomKey) || "-"}`
+              ? `Kaydedilecek kod: ${normalizeSlug(roomKey) || "-"}`
               : "Küçük harf, rakam ve tire kullanın"
           }
         >
@@ -151,7 +151,7 @@ export function CreateRoomDialog({
             id="chat-room-key"
             value={roomKey}
             onChange={(e) => setRoomKey(e.target.value)}
-            placeholder="logistics-ops"
+            placeholder="lojistik-operasyon"
             className="w-full font-mono text-sm"
           />
         </FormField>
@@ -171,7 +171,7 @@ export function CreateRoomDialog({
             label="Gerekli Rol"
             htmlFor="chat-room-role"
             required
-            hint="Admin rolü tüm odalara otomatik erişebilir."
+            hint="Yöneticiler tüm odalara otomatik erişebilir."
           >
             <Dropdown
               inputId="chat-room-role"

@@ -367,11 +367,23 @@ export const CHAT_ROOM_TYPE_OPTIONS: SelectOption<ChatRoomType>[] = [
   { label: "Rol Bazlı", value: "RoleBased" },
 ];
 
+export const ROLE_LABELS_TR: Record<string, string> = {
+  Admin: "Yönetici",
+  ExportManager: "İhracat Müdürü",
+  ExportSpecialist: "İhracat Uzmanı",
+  Finance: "Finans",
+  Viewer: "İzleyici",
+};
+
+export function formatRoleLabel(role: string): string {
+  return ROLE_LABELS_TR[role] ?? role;
+}
+
 export const SYSTEM_ROLE_OPTIONS: SelectOption<SystemRole>[] = [
-  { label: "Admin (Yönetim)", value: "Admin" },
-  { label: "ExportManager (İhracat Müdürü)", value: "ExportManager" },
-  { label: "ExportSpecialist (İhracat Uzmanı)", value: "ExportSpecialist" },
-  { label: "Finance (Finans)", value: "Finance" },
-  { label: "Viewer (İzleyici)", value: "Viewer" },
+  { label: "Yönetici", value: "Admin" },
+  { label: "İhracat Müdürü", value: "ExportManager" },
+  { label: "İhracat Uzmanı", value: "ExportSpecialist" },
+  { label: "Finans", value: "Finance" },
+  { label: "İzleyici", value: "Viewer" },
 ];
 
