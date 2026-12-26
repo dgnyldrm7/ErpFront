@@ -1,6 +1,13 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import axios from "axios";
 import { useAuth } from "@/features/auth/AuthContext";
 import {
@@ -29,10 +36,107 @@ import {
   CHAT_GENERAL_ROOM_KEY,
   type ChatMessageDto,
   type ChatRoomDto,
+  type ChatUiMessage,
   type CreateChatRoomRequest,
   type TypingStatusDto,
   type UserPresenceDto,
 } from "@/types/chat";
+
+function subscribeOnline(callback: () => void): () => void {
+  window.addEventListener("online", callback);
+  window.addEventListener("offline", callback);
+  return () => {
+    window.removeEventListener("online", callback);
+    window.removeEventListener("offline", callback);
+  };
+}
+
+function getOutboxStorageKey(userId: string): string {
+  return `msbalfa_chat_outbox_${userId}`;
+}
+
+function readPersistedOutbox(userId: string): Record<string, ChatUiMessage[]> {
+  try {
+    const raw = window.localStorage.getItem(getOutboxStorageKey(userId));
+    if (!raw) return {};
+    const parsed = JSON.parse(raw) as Record<string, ChatUiMessage[]>;
+    if (!parsed || typeof parsed !== "object") return {};
+    const normalized: Record<string, ChatUiMessage[]> = {};
+    for (const [roomKey, list] of Object.entries(parsed)) {
+      if (!Array.isArray(list) || list.length === 0) continue;
+      normalized[roomKey] = list.map((item) => ({
+        ...item,
+        // Reset in-flight items from before page reload to queued so they auto-retry
+        deliveryStatus:
+          item.deliveryStatus === "sending" ? "queued" : item.deliveryStatus,
+      }));
+    }
+    return normalized;
+  } catch {
+    return {};
+  }
+}
+
+function writePersistedOutbox(
+  userId: string,
+  outbox: Record<string, ChatUiMessage[]>,
+): void {
+  try {
+    const hasAny = Object.values(outbox).some((list) => list.length > 0);
+    if (!hasAny) {
+      window.localStorage.removeItem(getOutboxStorageKey(userId));
+      return;
+    }
+    window.localStorage.setItem(
+      getOutboxStorageKey(userId),
+      JSON.stringify(outbox),
+    );
+  } catch {
+    // Ignore storage quota / privacy mode errors
+  }
+}
+
+function isNetworkFailure(error: unknown): boolean {
+  if (typeof navigator !== "undefined" && !navigator.onLine) {
+    return true;
+  }
+  if (typeof error === "object" && error !== null) {
+    const maybe = error as {
+      isAxiosError?: boolean;
+      response?: unknown;
+      status?: number;
+      code?: string;
+    };
+    if (maybe.isAxiosError && !maybe.response) return true;
+    if (maybe.status === 0) return true;
+    if (maybe.code === "ERR_NETWORK" || maybe.code === "ECONNABORTED") {
+      return true;
+    }
+  }
+  const raw = error instanceof Error ? error.message : String(error ?? "");
+  const lower = raw.toLocaleLowerCase("en-US");
+  return (
+    lower.includes("network error") ||
+    lower.includes("failed to fetch") ||
+    lower.includes("load failed") ||
+    lower.includes("timeout") ||
+    lower.includes("websocket closed") ||
+    lower.includes("1006") ||
+    lower.includes("bağlantı aktif değil") ||
+    lower.includes("bağlanılamadı")
+  );
+}
+
+function mergeUiMessages(
+  serverItems: ChatMessageDto[],
+  pendingItems: ChatUiMessage[],
+): ChatUiMessage[] {
+  if (pendingItems.length === 0) return serverItems;
+  const combined: ChatUiMessage[] = [...serverItems, ...pendingItems];
+  return combined.sort(
+    (a, b) => Date.parse(a.sentAtUtc) - Date.parse(b.sentAtUtc),
+  );
+}
 
 export interface RoomMessageBucket {
   items: ChatMessageDto[];
@@ -176,12 +280,21 @@ export function useTeamChat({
   const shouldConnect =
     isAuthenticated && !isBootstrapping && !Boolean(manifestError);
 
+  const isBrowserOnline = useSyncExternalStore(
+    subscribeOnline,
+    () => navigator.onLine,
+    () => true,
+  );
+
   const [connectionState, setConnectionState] =
     useState<ChatConnectionState>("disconnected");
   const [rooms, setRooms] = useState<ChatRoomDto[]>([]);
   const [roomsLoaded, setRoomsLoaded] = useState(false);
   const [messagesByRoom, setMessagesByRoom] = useState<
     Record<string, RoomMessageBucket>
+  >({});
+  const [pendingByRoom, setPendingByRoom] = useState<
+    Record<string, ChatUiMessage[]>
   >({});
   const [presenceUsers, setPresenceUsers] = useState<UserPresenceDto[]>([]);
   const [typingByRoom, setTypingByRoom] = useState<
@@ -203,6 +316,8 @@ export function useTeamChat({
   const activeViewRef = useRef(activeView);
   const activeRoomKeyRef = useRef(activeRoomKey);
   const roomsRef = useRef(rooms);
+  const pendingByRoomRef = useRef(pendingByRoom);
+  const flushInFlightRef = useRef(false);
   const userRef = useRef(user);
   const isAdminRef = useRef(isAdmin);
   const onFallbackRoomRef = useRef(onFallbackRoom);
@@ -223,6 +338,27 @@ export function useTeamChat({
   useEffect(() => {
     roomsRef.current = rooms;
   }, [rooms]);
+
+  useEffect(() => {
+    pendingByRoomRef.current = pendingByRoom;
+    const uid = user?.id;
+    if (uid) {
+      writePersistedOutbox(uid, pendingByRoom);
+    }
+  }, [pendingByRoom, user?.id]);
+
+  // Restore queued/failed messages after reload (async to keep SSR hydration & React 19 clean)
+  useEffect(() => {
+    const uid = user?.id;
+    if (!uid) return;
+    const timer = window.setTimeout(() => {
+      const saved = readPersistedOutbox(uid);
+      if (Object.keys(saved).length > 0) {
+        setPendingByRoom(saved);
+      }
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, [user?.id]);
 
   useEffect(() => {
     userRef.current = user;
@@ -264,6 +400,120 @@ export function useTeamChat({
       };
     });
   }, []);
+
+  const updatePendingItem = useCallback(
+    (
+      roomKey: string,
+      localId: string,
+      patch: Partial<ChatUiMessage>,
+    ) => {
+      setPendingByRoom((prev) => {
+        const list = prev[roomKey];
+        if (!list) return prev;
+        return {
+          ...prev,
+          [roomKey]: list.map((item) =>
+            item.id === localId ? { ...item, ...patch } : item,
+          ),
+        };
+      });
+    },
+    [],
+  );
+
+  const removePendingItem = useCallback((roomKey: string, localId: string) => {
+    setPendingByRoom((prev) => {
+      const list = prev[roomKey];
+      if (!list) return prev;
+      const filtered = list.filter((item) => item.id !== localId);
+      if (filtered.length === 0) {
+        const next = { ...prev };
+        delete next[roomKey];
+        return next;
+      }
+      return { ...prev, [roomKey]: filtered };
+    });
+  }, []);
+
+  const deliverPendingItem = useCallback(
+    async (item: ChatUiMessage): Promise<boolean> => {
+      if (typeof navigator !== "undefined" && !navigator.onLine) {
+        updatePendingItem(item.roomKey, item.id, {
+          deliveryStatus: "queued",
+          errorText: "İnternet bağlantısı bekleniyor.",
+        });
+        return false;
+      }
+
+      updatePendingItem(item.roomKey, item.id, {
+        deliveryStatus: "sending",
+        errorText: null,
+      });
+
+      try {
+        const client = clientRef.current;
+        const sent =
+          client && client.isConnected
+            ? await client.sendMessage(item.roomKey, item.content)
+            : item.targetPeerUserId
+              ? await sendDirectMessageRest(item.targetPeerUserId, {
+                  content: item.content,
+                })
+              : await sendChatMessageRest(item.roomKey, {
+                  content: item.content,
+                });
+
+        removePendingItem(item.roomKey, item.id);
+        upsertMessageLocal(sent);
+        setLastIncomingTick({
+          roomKey: sent.roomKey,
+          messageId: sent.id,
+          isOwn: true,
+        });
+        return true;
+      } catch (error) {
+        if (isNetworkFailure(error)) {
+          updatePendingItem(item.roomKey, item.id, {
+            deliveryStatus: "queued",
+            errorText: "Bağlantı gelince otomatik gönderilecek.",
+          });
+        } else {
+          updatePendingItem(item.roomKey, item.id, {
+            deliveryStatus: "failed",
+            errorText: extractChatErrorMessage(error),
+          });
+        }
+        return false;
+      }
+    },
+    [removePendingItem, updatePendingItem, upsertMessageLocal],
+  );
+
+  const flushQueuedMessages = useCallback(async () => {
+    if (flushInFlightRef.current) return;
+    if (typeof navigator !== "undefined" && !navigator.onLine) return;
+
+    const queued: ChatUiMessage[] = [];
+    for (const list of Object.values(pendingByRoomRef.current)) {
+      for (const item of list) {
+        if (item.deliveryStatus === "queued") {
+          queued.push(item);
+        }
+      }
+    }
+    if (queued.length === 0) return;
+
+    queued.sort((a, b) => Date.parse(a.sentAtUtc) - Date.parse(b.sentAtUtc));
+    flushInFlightRef.current = true;
+    try {
+      for (const item of queued) {
+        if (typeof navigator !== "undefined" && !navigator.onLine) break;
+        await deliverPendingItem(item);
+      }
+    } finally {
+      flushInFlightRef.current = false;
+    }
+  }, [deliverPendingItem]);
 
   const removeMessageLocal = useCallback(
     (roomKey: string, messageId: string) => {
@@ -420,6 +670,27 @@ export function useTeamChat({
           },
         };
       });
+
+      // Remove matching optimistic pending bubble when server echoes our own message
+      if (isOwn) {
+        setPendingByRoom((prev) => {
+          const list = prev[message.roomKey];
+          if (!list || list.length === 0) return prev;
+          const idx = list.findIndex(
+            (item) =>
+              item.deliveryStatus === "sending" &&
+              item.content.trim() === message.content.trim(),
+          );
+          if (idx === -1) return prev;
+          const nextList = list.filter((_, i) => i !== idx);
+          if (nextList.length === 0) {
+            const next = { ...prev };
+            delete next[message.roomKey];
+            return next;
+          }
+          return { ...prev, [message.roomKey]: nextList };
+        });
+      }
 
       // Clear typing state for sender when message arrives
       if (message.senderUserId) {
@@ -627,6 +898,7 @@ export function useTeamChat({
             if (isOpenRef.current && activeViewRef.current === "chat") {
               await loadRoomPage(activeRoomKeyRef.current, 1, "sync");
             }
+            await flushQueuedMessages();
           },
         },
       );
@@ -667,6 +939,15 @@ export function useTeamChat({
     };
 
     const unregisterLogout = registerBeforeLogoutHook(async () => {
+      const uid = userRef.current?.id;
+      if (uid) {
+        try {
+          window.localStorage.removeItem(getOutboxStorageKey(uid));
+        } catch {
+          // ignore
+        }
+      }
+      setPendingByRoom({});
       const activeClient = clientRef.current;
       clientRef.current = null;
       if (activeClient) {
@@ -685,7 +966,16 @@ export function useTeamChat({
         void activeClient.stop();
       }
     };
-  }, [shouldConnect, loadRoomPage, removeMessageLocal]);
+  }, [shouldConnect, loadRoomPage, removeMessageLocal, flushQueuedMessages]);
+
+  // Auto-flush queued messages when browser comes back online
+  useEffect(() => {
+    if (!shouldConnect || !isBrowserOnline) return;
+    const timer = window.setTimeout(() => {
+      void flushQueuedMessages();
+    }, 300);
+    return () => window.clearTimeout(timer);
+  }, [shouldConnect, isBrowserOnline, flushQueuedMessages]);
 
   // Typing TTL cleanup (6s failsafe so stale indicators vanish)
   useEffect(() => {
@@ -761,7 +1051,7 @@ export function useTeamChat({
   );
 
   const sendMessage = useCallback(
-    async (roomKey: string, rawContent: string): Promise<ChatMessageDto> => {
+    async (roomKey: string, rawContent: string): Promise<void> => {
       const content = rawContent.trim();
       if (!content) {
         throw new Error("Mesaj içeriği boş olamaz.");
@@ -770,29 +1060,91 @@ export function useTeamChat({
         throw new Error("Mesaj en fazla 4000 karakter olabilir.");
       }
 
+      const currentUser = userRef.current;
+      const targetRoom = roomsRef.current.find((r) => r.roomKey === roomKey);
+      const localId = `local-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+      const onlineNow =
+        typeof navigator === "undefined" ? true : navigator.onLine;
+
+      const optimisticMsg: ChatUiMessage = {
+        id: localId,
+        roomKey,
+        senderUserId: currentUser?.id ?? null,
+        senderUserName: currentUser?.userName ?? "",
+        senderFullName: currentUser?.fullName ?? "",
+        senderRoles: currentUser?.roles ?? [],
+        content,
+        messageType: "User",
+        sentAtUtc: new Date().toISOString(),
+        deliveryStatus: onlineNow ? "sending" : "queued",
+        errorText: onlineNow ? null : "İnternet bağlantısı bekleniyor.",
+        targetPeerUserId:
+          targetRoom?.roomType === "Direct"
+            ? targetRoom.peerUserId ?? null
+            : null,
+        isLocalOnly: true,
+      };
+
+      setPendingByRoom((prev) => ({
+        ...prev,
+        [roomKey]: [...(prev[roomKey] ?? []), optimisticMsg],
+      }));
+      setLastIncomingTick({
+        roomKey,
+        messageId: localId,
+        isOwn: true,
+      });
+
+      if (!onlineNow) {
+        return;
+      }
+
       setSendingRoomKey(roomKey);
       try {
-        const client = clientRef.current;
-        const targetRoom = roomsRef.current.find((r) => r.roomKey === roomKey);
-        const sent =
-          client && client.isConnected
-            ? await client.sendMessage(roomKey, content)
-            : targetRoom?.roomType === "Direct" && targetRoom.peerUserId
-              ? await sendDirectMessageRest(targetRoom.peerUserId, { content })
-              : await sendChatMessageRest(roomKey, { content });
-
-        upsertMessageLocal(sent);
-        setLastIncomingTick({
-          roomKey: sent.roomKey,
-          messageId: sent.id,
-          isOwn: true,
-        });
-        return sent;
+        await deliverPendingItem(optimisticMsg);
       } finally {
         setSendingRoomKey(null);
       }
     },
-    [upsertMessageLocal],
+    [deliverPendingItem],
+  );
+
+  const retryPendingMessage = useCallback(
+    async (roomKey: string, localId: string): Promise<void> => {
+      const list = pendingByRoomRef.current[roomKey];
+      const item = list?.find((m) => m.id === localId);
+      if (!item) return;
+
+      setSendingRoomKey(roomKey);
+      try {
+        await deliverPendingItem(item);
+      } finally {
+        setSendingRoomKey(null);
+      }
+    },
+    [deliverPendingItem],
+  );
+
+  const retryAllPending = useCallback(async (): Promise<void> => {
+    const items: ChatUiMessage[] = [];
+    for (const list of Object.values(pendingByRoomRef.current)) {
+      for (const item of list) {
+        if (item.deliveryStatus === "failed" || item.deliveryStatus === "queued") {
+          items.push(item);
+        }
+      }
+    }
+    items.sort((a, b) => Date.parse(a.sentAtUtc) - Date.parse(b.sentAtUtc));
+    for (const item of items) {
+      await deliverPendingItem(item);
+    }
+  }, [deliverPendingItem]);
+
+  const discardPendingMessage = useCallback(
+    (roomKey: string, localId: string) => {
+      removePendingItem(roomKey, localId);
+    },
+    [removePendingItem],
   );
 
   const openDirectChat = useCallback(
@@ -916,17 +1268,60 @@ export function useTeamChat({
     [unreadByRoom],
   );
 
+  const pendingStats = useMemo(() => {
+    let queued = 0;
+    let failed = 0;
+    const byRoom: Record<string, { queued: number; failed: number }> = {};
+
+    for (const [roomKey, list] of Object.entries(pendingByRoom)) {
+      let rq = 0;
+      let rf = 0;
+      for (const item of list) {
+        if (item.deliveryStatus === "queued") {
+          rq += 1;
+          queued += 1;
+        } else if (item.deliveryStatus === "failed") {
+          rf += 1;
+          failed += 1;
+        }
+      }
+      if (rq > 0 || rf > 0) {
+        byRoom[roomKey] = { queued: rq, failed: rf };
+      }
+    }
+
+    return { queued, failed, byRoom };
+  }, [pendingByRoom]);
+
+  const activeBucket = useMemo(() => {
+    const serverBucket = messagesByRoom[activeRoomKey] ?? EMPTY_BUCKET;
+    const pendingItems = pendingByRoom[activeRoomKey] ?? [];
+    if (pendingItems.length === 0) {
+      return serverBucket as Omit<RoomMessageBucket, "items"> & {
+        items: ChatUiMessage[];
+      };
+    }
+    return {
+      ...serverBucket,
+      items: mergeUiMessages(serverBucket.items, pendingItems),
+    };
+  }, [messagesByRoom, pendingByRoom, activeRoomKey]);
+
   return {
     connectionState,
+    isBrowserOnline,
     rooms,
     roomsLoaded,
-    activeBucket: messagesByRoom[activeRoomKey] ?? EMPTY_BUCKET,
+    activeBucket,
     presenceUsers,
     onlineCount,
     totalUsersCount: presenceUsers.length,
     typingUsers: typingByRoom[activeRoomKey] ?? [],
     unreadByRoom,
     totalUnread,
+    queuedCount: pendingStats.queued,
+    failedCount: pendingStats.failed,
+    pendingStatusByRoom: pendingStats.byRoom,
     notifications,
     dismissNotification,
     sendingRoomKey,
@@ -934,6 +1329,9 @@ export function useTeamChat({
     loadOlderMessages,
     retryLoadRoom,
     sendMessage,
+    retryPendingMessage,
+    retryAllPending,
+    discardPendingMessage,
     openDirectChat,
     deleteMessage,
     notifyTyping,

@@ -21,7 +21,11 @@ import { extractChatErrorMessage } from "@/lib/chatClient";
 import { BRAND_NAME, formatRoleLabel } from "@/lib/constants";
 import { getInitials } from "@/lib/formatters";
 import { showGlobalToast } from "@/app/providers";
-import { CHAT_GENERAL_ROOM_KEY, type ChatMessageDto } from "@/types/chat";
+import {
+  CHAT_GENERAL_ROOM_KEY,
+  type ChatMessageDto,
+  type ChatUiMessage,
+} from "@/types/chat";
 
 const MAX_MESSAGE_LENGTH = 4000;
 const GROUP_WINDOW_MS = 3 * 60 * 1000;
@@ -397,7 +401,7 @@ export function TeamChatWidget() {
         key: string;
         dayKey: string;
         showDateDivider: boolean;
-        items: ChatMessageDto[];
+        items: ChatUiMessage[];
       }
     | {
         kind: "user";
@@ -405,7 +409,7 @@ export function TeamChatWidget() {
         dayKey: string;
         showDateDivider: boolean;
         grouped: boolean;
-        msg: ChatMessageDto;
+        msg: ChatUiMessage;
       };
 
   const displayEntries = useMemo<DisplayEntry[]>(() => {
@@ -1256,7 +1260,7 @@ export function TeamChatWidget() {
                             }
                           />
                         </button>
-                        {canModerateChat ? (
+                        {canModerateChat && !msg.isLocalOnly ? (
                           <button
                             type="button"
                             onClick={() => handleDeleteMessage(msg)}
@@ -1270,12 +1274,21 @@ export function TeamChatWidget() {
                       </div>
                     ) : null}
 
+                    <div className="flex max-w-[78%] flex-col items-end">
                     <div
-                      className={`max-w-[78%] rounded-xl px-3 py-2 text-[13px] shadow-[0_1px_1px_rgba(11,20,26,0.1)] ${
+                      className={`w-full rounded-xl px-3 py-2 text-[13px] shadow-[0_1px_1px_rgba(11,20,26,0.1)] ${
                         isOwn
-                          ? grouped
-                            ? "bg-[#d9fdd3] text-[#111b21]"
-                            : "rounded-tr-sm bg-[#d9fdd3] text-[#111b21]"
+                          ? msg.deliveryStatus === "failed"
+                            ? grouped
+                              ? "border border-red-200 bg-red-50 text-[#111b21]"
+                              : "rounded-tr-sm border border-red-200 bg-red-50 text-[#111b21]"
+                            : msg.deliveryStatus === "queued"
+                              ? grouped
+                                ? "bg-[#e7f7e3] text-[#111b21]"
+                                : "rounded-tr-sm bg-[#e7f7e3] text-[#111b21]"
+                              : grouped
+                                ? "bg-[#d9fdd3] text-[#111b21]"
+                                : "rounded-tr-sm bg-[#d9fdd3] text-[#111b21]"
                           : grouped
                             ? "bg-white text-[#111b21]"
                             : "rounded-tl-sm bg-white text-[#111b21]"
@@ -1327,9 +1340,87 @@ export function TeamChatWidget() {
 
                         <span className="inline-flex shrink-0 items-center gap-1 self-end pb-[1px] text-[10px] text-[#667781] tabular-nums">
                           <span>{formatTime(msg.sentAtUtc)}</span>
-                          {isOwn ? <DoubleCheckIcon /> : null}
+                          {isOwn ? (
+                            msg.deliveryStatus === "sending" ? (
+                              <i
+                                title="Gönderiliyor..."
+                                className="pi pi-clock animate-pulse text-[10px] text-[#667781]"
+                              />
+                            ) : msg.deliveryStatus === "queued" ? (
+                              <i
+                                title={
+                                  msg.errorText ||
+                                  "Kuyrukta · Bağlantı gelince gönderilecek"
+                                }
+                                className="pi pi-clock text-[10px] text-amber-600"
+                              />
+                            ) : msg.deliveryStatus === "failed" ? (
+                              <i
+                                title={msg.errorText || "İletilemedi"}
+                                className="pi pi-exclamation-circle text-[10px] text-red-600"
+                              />
+                            ) : (
+                              <span title="İletildi" className="inline-flex">
+                                <DoubleCheckIcon />
+                              </span>
+                            )
+                          ) : null}
                         </span>
                       </div>
+                    </div>
+
+                    {isOwn && msg.deliveryStatus === "failed" ? (
+                      <div className="mt-0.5 flex flex-wrap items-center justify-end gap-2 pr-1 text-[10.5px]">
+                        <span
+                          title={msg.errorText ?? undefined}
+                          className="font-medium text-red-600"
+                        >
+                          İletilemedi
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            void chat.retryPendingMessage(msg.roomKey, msg.id)
+                          }
+                          className="inline-flex cursor-pointer items-center gap-1 border-0 bg-transparent p-0 font-semibold text-[#008069] hover:underline"
+                        >
+                          <i className="pi pi-refresh text-[9px]" />
+                          Tekrar Gönder
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            chat.discardPendingMessage(msg.roomKey, msg.id)
+                          }
+                          className="cursor-pointer border-0 bg-transparent p-0 text-[#667781] hover:text-red-600 hover:underline"
+                        >
+                          Sil
+                        </button>
+                      </div>
+                    ) : isOwn && msg.deliveryStatus === "queued" ? (
+                      <div className="mt-0.5 flex flex-wrap items-center justify-end gap-2 pr-1 text-[10px] text-[#667781]">
+                        <span>Kuyrukta · Bağlantı bekleniyor</span>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            void chat.retryPendingMessage(msg.roomKey, msg.id)
+                          }
+                          className="inline-flex cursor-pointer items-center gap-1 border-0 bg-transparent p-0 font-medium text-[#008069] hover:underline"
+                        >
+                          <i className="pi pi-refresh text-[9px]" />
+                          Şimdi Dene
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            chat.discardPendingMessage(msg.roomKey, msg.id)
+                          }
+                          className="cursor-pointer border-0 bg-transparent p-0 text-[#667781] hover:text-red-600 hover:underline"
+                        >
+                          İptal
+                        </button>
+                      </div>
+                    ) : null}
                     </div>
 
                     {!isOwn ? (
@@ -1475,17 +1566,25 @@ export function TeamChatWidget() {
             type="button"
             onClick={() => void handleSend()}
             disabled={
-              isSending ||
-              draft.trim().length === 0 ||
-              charCount > MAX_MESSAGE_LENGTH
+              draft.trim().length === 0 || charCount > MAX_MESSAGE_LENGTH
             }
             aria-label="Mesaj gönder"
-            title="Gönder"
+            title={
+              !chat.isBrowserOnline
+                ? "Kuyruğa Ekle"
+                : isSending
+                  ? "Gönderiliyor..."
+                  : "Gönder"
+            }
             className="flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-full border-0 bg-[#00a884] text-white shadow-sm transition-all hover:bg-[#008f72] active:scale-95 disabled:cursor-not-allowed disabled:bg-slate-300 disabled:text-white/80 disabled:shadow-none"
           >
             <i
               className={
-                isSending ? "pi pi-spin pi-spinner text-sm" : "pi pi-send text-sm"
+                !chat.isBrowserOnline
+                  ? "pi pi-clock text-sm"
+                  : isSending
+                    ? "pi pi-spin pi-spinner text-sm"
+                    : "pi pi-send text-sm"
               }
             />
           </button>
@@ -1796,29 +1895,70 @@ export function TeamChatWidget() {
             ) : null}
           </div>
 
-          {/* Bağlantı Uyarı Şeridi (Saf Türkçe) */}
-          {chat.connectionState === "reconnecting" ||
-          chat.connectionState === "disconnected" ? (
+          {/* İnternet / Kuyruk / Bağlantı Durum Şeritleri (Saf Türkçe) */}
+          {!chat.isBrowserOnline ? (
             <div
               role="status"
-              className={`flex shrink-0 items-center gap-2 border-b px-4 py-1.5 text-xs font-medium ${
+              className="flex shrink-0 items-center justify-between gap-2 border-b border-amber-200 bg-amber-50 px-4 py-1.5 text-xs font-medium text-amber-900"
+            >
+              <span className="flex min-w-0 items-center gap-2">
+                <i className="pi pi-wifi shrink-0 text-xs text-amber-600" />
+                <span className="truncate">
+                  İnternet yok. Mesajlar kuyruğa alınır, bağlantı gelince iletilir.
+                </span>
+              </span>
+              {chat.queuedCount > 0 ? (
+                <span className="shrink-0 rounded-full bg-amber-200/80 px-2 py-0.5 text-[10px] font-bold text-amber-900 tabular-nums">
+                  {chat.queuedCount} bekliyor
+                </span>
+              ) : null}
+            </div>
+          ) : chat.failedCount > 0 ? (
+            <div
+              role="status"
+              className="flex shrink-0 items-center justify-between gap-2 border-b border-red-200 bg-red-50 px-4 py-1.5 text-xs font-medium text-red-800"
+            >
+              <span className="flex items-center gap-2">
+                <i className="pi pi-exclamation-circle text-xs text-red-600" />
+                <span>{chat.failedCount} mesaj iletilemedi.</span>
+              </span>
+              <button
+                type="button"
+                onClick={() => void chat.retryAllPending()}
+                className="cursor-pointer rounded-full border border-red-200 bg-white px-2.5 py-0.5 text-[11px] font-semibold text-red-700 hover:bg-red-100"
+              >
+                Tümünü Tekrar Gönder
+              </button>
+            </div>
+          ) : chat.connectionState === "reconnecting" ||
+            chat.connectionState === "disconnected" ? (
+            <div
+              role="status"
+              className={`flex shrink-0 items-center justify-between gap-2 border-b px-4 py-1.5 text-xs font-medium ${
                 chat.connectionState === "reconnecting"
                   ? "border-amber-200 bg-amber-50 text-amber-800"
                   : "border-red-200 bg-red-50 text-red-700"
               }`}
             >
-              <i
-                className={
-                  chat.connectionState === "reconnecting"
-                    ? "pi pi-spin pi-spinner text-xs"
-                    : "pi pi-wifi text-xs"
-                }
-              />
-              <span>
-                {chat.connectionState === "reconnecting"
-                  ? "Canlı bağlantı yenileniyor. Mesajlarınız yedek bağlantı üzerinden iletilir."
-                  : "Canlı bağlantı kesildi. Mesajlarınız yedek bağlantı üzerinden iletilecek."}
+              <span className="flex min-w-0 items-center gap-2">
+                <i
+                  className={
+                    chat.connectionState === "reconnecting"
+                      ? "pi pi-spin pi-spinner shrink-0 text-xs"
+                      : "pi pi-wifi shrink-0 text-xs"
+                  }
+                />
+                <span className="truncate">
+                  {chat.connectionState === "reconnecting"
+                    ? "Canlı bağlantı yenileniyor. Mesajlarınız yedek bağlantı üzerinden iletilir."
+                    : "Canlı bağlantı kesildi. Mesajlarınız yedek bağlantı üzerinden iletilecek."}
+                </span>
               </span>
+              {chat.queuedCount > 0 ? (
+                <span className="shrink-0 rounded-full bg-amber-200/80 px-2 py-0.5 text-[10px] font-bold text-amber-900 tabular-nums">
+                  {chat.queuedCount} bekliyor
+                </span>
+              ) : null}
             </div>
           ) : null}
 
@@ -1912,11 +2052,24 @@ export function TeamChatWidget() {
                                     ? formatRoleLabel(room.requiredRole)
                                     : `${room.messageCount} mesaj`}
                                 </span>
-                                {unread > 0 && !isSelected ? (
-                                  <span className="inline-flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-[#25d366] px-1.5 text-[10px] font-bold text-white tabular-nums">
-                                    {unread > 99 ? "99+" : unread}
-                                  </span>
-                                ) : null}
+                                <span className="flex shrink-0 items-center gap-1">
+                                  {(chat.pendingStatusByRoom[room.roomKey]?.failed ?? 0) > 0 ? (
+                                    <i
+                                      title="İletilemeyen mesaj var"
+                                      className="pi pi-exclamation-circle text-[11px] text-red-600"
+                                    />
+                                  ) : (chat.pendingStatusByRoom[room.roomKey]?.queued ?? 0) > 0 ? (
+                                    <i
+                                      title="Kuyrukta bekleyen mesaj var"
+                                      className="pi pi-clock text-[11px] text-amber-600"
+                                    />
+                                  ) : null}
+                                  {unread > 0 && !isSelected ? (
+                                    <span className="inline-flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-[#25d366] px-1.5 text-[10px] font-bold text-white tabular-nums">
+                                      {unread > 99 ? "99+" : unread}
+                                    </span>
+                                  ) : null}
+                                </span>
                               </div>
                             </div>
                           </button>
@@ -1992,11 +2145,24 @@ export function TeamChatWidget() {
                                     <span className="truncate text-[11px] text-[#667781]">
                                       {isOnline ? "Çevrimiçi" : "Özel sohbet"}
                                     </span>
-                                    {unread > 0 && !isSelected ? (
-                                      <span className="inline-flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-[#25d366] px-1.5 text-[10px] font-bold text-white tabular-nums">
-                                        {unread > 99 ? "99+" : unread}
-                                      </span>
-                                    ) : null}
+                                    <span className="flex shrink-0 items-center gap-1">
+                                      {(chat.pendingStatusByRoom[room.roomKey]?.failed ?? 0) > 0 ? (
+                                        <i
+                                          title="İletilemeyen mesaj var"
+                                          className="pi pi-exclamation-circle text-[11px] text-red-600"
+                                        />
+                                      ) : (chat.pendingStatusByRoom[room.roomKey]?.queued ?? 0) > 0 ? (
+                                        <i
+                                          title="Kuyrukta bekleyen mesaj var"
+                                          className="pi pi-clock text-[11px] text-amber-600"
+                                        />
+                                      ) : null}
+                                      {unread > 0 && !isSelected ? (
+                                        <span className="inline-flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-[#25d366] px-1.5 text-[10px] font-bold text-white tabular-nums">
+                                          {unread > 99 ? "99+" : unread}
+                                        </span>
+                                      ) : null}
+                                    </span>
                                   </div>
                                 </div>
                               </button>
@@ -2059,6 +2225,21 @@ export function TeamChatWidget() {
                       <span className="max-w-[135px] truncate">
                         {pillLabel}
                       </span>
+                      {(chat.pendingStatusByRoom[room.roomKey]?.failed ?? 0) > 0 ? (
+                        <i
+                          title="İletilemeyen mesaj var"
+                          className={`pi pi-exclamation-circle text-[10px] ${
+                            isSelected ? "text-red-100" : "text-red-600"
+                          }`}
+                        />
+                      ) : (chat.pendingStatusByRoom[room.roomKey]?.queued ?? 0) > 0 ? (
+                        <i
+                          title="Kuyrukta bekleyen mesaj var"
+                          className={`pi pi-clock text-[10px] ${
+                            isSelected ? "text-amber-100" : "text-amber-600"
+                          }`}
+                        />
+                      ) : null}
                       {unread > 0 && !isSelected ? (
                         <span className="inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-[#25d366] px-1 text-[9px] font-bold text-white tabular-nums">
                           {unread > 99 ? "99+" : unread}

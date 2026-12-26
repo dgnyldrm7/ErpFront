@@ -53,6 +53,15 @@ export interface ChatMessageDto {
   sentAtUtc: string;
 }
 
+export type ChatDeliveryStatus = "sending" | "queued" | "sent" | "failed";
+
+export interface ChatUiMessage extends ChatMessageDto {
+  deliveryStatus?: ChatDeliveryStatus;
+  errorText?: string | null;
+  targetPeerUserId?: string | null;
+  isLocalOnly?: boolean;
+}
+
 export interface ChatMessageDeletedDto {
   messageId: string;
   roomKey: string;
