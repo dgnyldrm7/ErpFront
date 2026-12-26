@@ -44,8 +44,14 @@ export function Sidebar({
   const router = useRouter();
   const navigate = useSmoothNavigate();
   const { isNavigating, targetPath } = useNavigationProgress();
-  const { isAuthenticated, isBootstrapping, can, canAccessAudit, canAccessSystemSettings } =
-    useAuth();
+  const {
+    isAuthenticated,
+    isBootstrapping,
+    can,
+    canAccessAudit,
+    canAccessSystemSettings,
+    canAccessMessaging,
+  } = useAuth();
 
   // Persistent accordion state — animates open once on first entry, then stays static
   const [openGroups, setOpenGroups] = useState<Record<string, boolean>>(() => ({
@@ -213,6 +219,13 @@ export function Sidebar({
         href: "/admin/system-settings",
         visible: canAccessSystemSettings,
       },
+      {
+        id: "admin-messaging",
+        label: "Mesajlaşma & RabbitMQ",
+        icon: "pi pi-server",
+        href: "/admin/messaging",
+        visible: canAccessMessaging,
+      },
     ].filter((item) => item.visible);
 
     const groups: NavGroup[] = [];
@@ -242,7 +255,12 @@ export function Sidebar({
     }
 
     return { overviewVisible, exportOps, financeOps, adminOps, groups };
-  }, [can, canAccessAudit, canAccessSystemSettings]);
+  }, [
+    can,
+    canAccessAudit,
+    canAccessSystemSettings,
+    canAccessMessaging,
+  ]);
 
   const collapsedItems = useMemo<NavLeaf[]>(() => {
     const list: NavLeaf[] = [];

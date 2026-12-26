@@ -4,6 +4,7 @@ import type {
   EndpointLinkDto,
   GenericResult,
 } from "@/types/api";
+import { localizeErrorMessage } from "@/lib/errors";
 import { serverStatus } from "@/lib/serverStatus";
 
 const DEFAULT_DISCOVERY_URL =
@@ -106,7 +107,7 @@ export async function loadEndpointManifest(
     } catch (error) {
       const message =
         error instanceof Error
-          ? error.message
+          ? localizeErrorMessage(error.message)
           : "ERP API sunucusuna bağlanılamadı.";
       serverStatus.markServerUnreachable(message, discoveryUrl);
       throw error;

@@ -48,6 +48,7 @@ const ROUTE_LABELS: Record<string, string> = {
   "/admin/roles": "Roller & Yetkiler",
   "/admin/audit-logs": "Denetim Kayıtları",
   "/admin/system-settings": "Sistem & API Ayarları",
+  "/admin/messaging": "Mesajlaşma & RabbitMQ",
 };
 
 interface QuickRoute {
@@ -92,8 +93,14 @@ export function Topbar({
   const navigate = useSmoothNavigate();
   const { isNavigating } = useNavigationProgress();
   const isFetching = useIsFetching();
-  const { user, logout, can, canAccessAudit, canAccessSystemSettings } =
-    useAuth();
+  const {
+    user,
+    logout,
+    can,
+    canAccessAudit,
+    canAccessSystemSettings,
+    canAccessMessaging,
+  } = useAuth();
 
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
@@ -268,6 +275,14 @@ export function Topbar({
           visible: canAccessSystemSettings,
         },
         {
+          label: "Mesajlaşma & RabbitMQ",
+          group: "Sistem Yönetimi",
+          href: "/admin/messaging",
+          icon: "pi pi-server",
+          keywords: "rabbitmq outbox dead letter dlq cloudamqp health signalr chat",
+          visible: canAccessMessaging,
+        },
+        {
           label: "Modül Seçimi",
           group: "Genel",
           href: "/modules",
@@ -276,7 +291,7 @@ export function Topbar({
           visible: true,
         },
       ].filter((r) => r.visible),
-    [can, canAccessAudit, canAccessSystemSettings],
+    [can, canAccessAudit, canAccessSystemSettings, canAccessMessaging],
   );
 
   const filteredQuickRoutes = useMemo(() => {

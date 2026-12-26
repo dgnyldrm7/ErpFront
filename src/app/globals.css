@@ -165,6 +165,16 @@ body {
   background-size: 22px 22px;
 }
 
+/* Kurumsal sohbet mesaj alanı arka plan dokusu */
+.erp-chat-canvas {
+  background-color: #f8fafc;
+  background-image: radial-gradient(
+    rgba(148, 163, 184, 0.18) 1px,
+    transparent 1px
+  );
+  background-size: 18px 18px;
+}
+
 /* Modül geçiş katmanı açılış animasyonu */
 @keyframes erpFadeIn {
   from {

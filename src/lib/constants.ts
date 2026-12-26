@@ -14,6 +14,11 @@ import type {
   TransportDocumentType,
   TransportMode,
 } from "@/types/api";
+import type {
+  ChatRoomType,
+  OutboxMessageStatus,
+  SystemRole,
+} from "@/types/chat";
 
 export const BRAND_NAME = "MsbAlfa Plastik";
 export const BRAND_LOGO_URL = "/msb-logo.png";
@@ -32,6 +37,9 @@ export const PERMISSIONS = {
   RolesManage: "Roles.Manage",
   AuditView: "Audit.View",
   SystemSettingsManage: "System.Settings.Manage",
+  SystemMessagingManage: "System.Messaging.Manage",
+  ChatAccess: "Chat.Access",
+  ChatModerate: "Chat.Moderate",
   ExportDashboardView: "Export.Dashboard.View",
   ExportCustomersView: "Export.Customers.View",
   ExportCustomersManage: "Export.Customers.Manage",
@@ -332,5 +340,38 @@ export const STATUS_REQUIRING_DOC_CHECK: ExportOrderStatus[] = [
   "DocumentsReady",
   "InCustoms",
   "InTransit",
+];
+
+// --- Chat & Messaging ---
+export const OUTBOX_STATUS_META: Record<
+  OutboxMessageStatus,
+  { label: string; severity: TagSeverity }
+> = {
+  Pending: { label: "Bekliyor", severity: "info" },
+  Processing: { label: "İşleniyor", severity: "warning" },
+  Processed: { label: "İşlendi", severity: "success" },
+  Failed: { label: "Başarısız", severity: "danger" },
+  DeadLettered: { label: "Dead-Letter", severity: "danger" },
+};
+
+export const OUTBOX_STATUS_OPTIONS: SelectOption<OutboxMessageStatus>[] = [
+  { label: "Bekliyor", value: "Pending" },
+  { label: "İşleniyor", value: "Processing" },
+  { label: "İşlendi", value: "Processed" },
+  { label: "Başarısız", value: "Failed" },
+  { label: "Dead-Letter", value: "DeadLettered" },
+];
+
+export const CHAT_ROOM_TYPE_OPTIONS: SelectOption<ChatRoomType>[] = [
+  { label: "Genel (Herkes)", value: "General" },
+  { label: "Rol Bazlı", value: "RoleBased" },
+];
+
+export const SYSTEM_ROLE_OPTIONS: SelectOption<SystemRole>[] = [
+  { label: "Admin (Yönetim)", value: "Admin" },
+  { label: "ExportManager (İhracat Müdürü)", value: "ExportManager" },
+  { label: "ExportSpecialist (İhracat Uzmanı)", value: "ExportSpecialist" },
+  { label: "Finance (Finans)", value: "Finance" },
+  { label: "Viewer (İzleyici)", value: "Viewer" },
 ];
 

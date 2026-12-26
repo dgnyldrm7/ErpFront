@@ -11,13 +11,16 @@ import {
 import type { ReactNode } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { getMeApi, loginApi, logoutApi } from "@/features/auth/api";
+import { runBeforeLogoutHooks } from "@/lib/authLifecycle";
 import { loadEndpointManifest } from "@/lib/endpoints";
 import {
   can as rbacCan,
   canAccessAudit as rbacCanAccessAudit,
+  canAccessMessaging as rbacCanAccessMessaging,
   canAccessSystemSettings as rbacCanAccessSystemSettings,
   canAll as rbacCanAll,
   canAny as rbacCanAny,
+  canModerateChat as rbacCanModerateChat,
   isAdmin as rbacIsAdmin,
 } from "@/lib/rbac";
 import { tokenStore } from "@/lib/tokenStore";
@@ -39,6 +42,8 @@ interface AuthContextValue {
   isAdmin: boolean;
   canAccessAudit: boolean;
   canAccessSystemSettings: boolean;
+  canAccessMessaging: boolean;
+  canModerateChat: boolean;
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
@@ -181,6 +186,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   );
 
   const logout = useCallback(async () => {
+    await runBeforeLogoutHooks();
     const refreshToken = tokenStore.getRefreshToken();
     try {
       if (tokenStore.getAccessToken()) {
@@ -219,6 +225,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       isAdmin: rbacIsAdmin(user),
       canAccessAudit: rbacCanAccessAudit(user),
       canAccessSystemSettings: rbacCanAccessSystemSettings(user),
+      canAccessMessaging: rbacCanAccessMessaging(user),
+      canModerateChat: rbacCanModerateChat(user),
     }),
     [
       user,

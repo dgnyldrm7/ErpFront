@@ -38,6 +38,14 @@ export function canAccessSystemSettings(user: CurrentUserDto | null): boolean {
   return isAdmin(user) && can(user, PERMISSIONS.SystemSettingsManage);
 }
 
+export function canAccessMessaging(user: CurrentUserDto | null): boolean {
+  return isAdmin(user) && can(user, PERMISSIONS.SystemMessagingManage);
+}
+
+export function canModerateChat(user: CurrentUserDto | null): boolean {
+  return isAdmin(user) && can(user, PERMISSIONS.ChatModerate);
+}
+
 export function canAccessAnyExport(user: CurrentUserDto | null): boolean {
   return canAny(user, [
     PERMISSIONS.ExportDashboardView,
@@ -57,6 +65,7 @@ export function getFirstAdminRoute(user: CurrentUserDto | null): string | null {
   if (can(user, PERMISSIONS.RolesView)) return "/admin/roles";
   if (canAccessAudit(user)) return "/admin/audit-logs";
   if (canAccessSystemSettings(user)) return "/admin/system-settings";
+  if (canAccessMessaging(user)) return "/admin/messaging";
   return null;
 }
 

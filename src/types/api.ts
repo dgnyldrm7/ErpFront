@@ -112,6 +112,8 @@ export interface ApiEndpointManifestDto {
   chatHubUrl: string;
   endpoints: Record<EndpointKey, EndpointLinkDto> & {
     adminSystemSettings?: EndpointLinkDto;
+    chat?: EndpointLinkDto;
+    adminMessaging?: EndpointLinkDto;
   };
 }
 

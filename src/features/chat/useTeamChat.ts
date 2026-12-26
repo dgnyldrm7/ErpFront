@@ -1,0 +1,806 @@
+"use client";
+
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import axios from "axios";
+import { useAuth } from "@/features/auth/AuthContext";
+import {
+  createChatRoom,
+  deleteChatMessageRest,
+  deleteChatRoom,
+  getChatPresence,
+  getChatRoomMessages,
+  getChatRooms,
+  resolveChatHubUrl,
+  sendChatMessageRest,
+} from "@/features/chat/api";
+import { registerBeforeLogoutHook } from "@/lib/authLifecycle";
+import {
+  ChatSignalRClient,
+  extractChatErrorMessage,
+  type ChatConnectionState,
+} from "@/lib/chatClient";
+import { ensureEndpointUrl } from "@/lib/endpoints";
+import { tokenStore } from "@/lib/tokenStore";
+import { showGlobalToast } from "@/app/providers";
+import type { GenericResult, LoginResponse } from "@/types/api";
+import {
+  CHAT_GENERAL_ROOM_KEY,
+  type ChatMessageDto,
+  type ChatRoomDto,
+  type CreateChatRoomRequest,
+  type TypingStatusDto,
+  type UserPresenceDto,
+} from "@/types/chat";
+
+export interface RoomMessageBucket {
+  items: ChatMessageDto[];
+  pageNumber: number;
+  hasNextPage: boolean;
+  loaded: boolean;
+  loading: boolean;
+  loadingMore: boolean;
+  error: string | null;
+}
+
+export interface TypingEntry {
+  userId: string;
+  userName: string;
+  fullName: string;
+  expiresAt: number;
+}
+
+const EMPTY_BUCKET: RoomMessageBucket = {
+  items: [],
+  pageNumber: 0,
+  hasNextPage: false,
+  loaded: false,
+  loading: false,
+  loadingMore: false,
+  error: null,
+};
+
+const MESSAGE_PAGE_SIZE = 30;
+const TYPING_TTL_MS = 6_000;
+
+function sortRooms(rooms: ChatRoomDto[]): ChatRoomDto[] {
+  return [...rooms].sort((a, b) => {
+    if (a.roomKey === CHAT_GENERAL_ROOM_KEY) return -1;
+    if (b.roomKey === CHAT_GENERAL_ROOM_KEY) return 1;
+    if (a.isSystemDefault !== b.isSystemDefault) {
+      return a.isSystemDefault ? -1 : 1;
+    }
+    return a.name.localeCompare(b.name, "tr-TR");
+  });
+}
+
+function sortPresenceUsers(users: UserPresenceDto[]): UserPresenceDto[] {
+  return [...users].sort((a, b) => {
+    if (a.isOnline !== b.isOnline) return a.isOnline ? -1 : 1;
+    return a.fullName.localeCompare(b.fullName, "tr-TR");
+  });
+}
+
+function mergeMessages(
+  existing: ChatMessageDto[],
+  incoming: ChatMessageDto[],
+): ChatMessageDto[] {
+  const byId = new Map<string, ChatMessageDto>();
+  for (const msg of existing) {
+    byId.set(msg.id, msg);
+  }
+  for (const msg of incoming) {
+    byId.set(msg.id, msg);
+  }
+  return Array.from(byId.values()).sort(
+    (a, b) => Date.parse(a.sentAtUtc) - Date.parse(b.sentAtUtc),
+  );
+}
+
+function isUserAllowedInRoom(
+  room: ChatRoomDto,
+  roles: string[],
+  isAdmin: boolean,
+): boolean {
+  if (isAdmin) return true;
+  if (room.roomType === "General") return true;
+  if (!room.requiredRole) return true;
+  return roles.includes(room.requiredRole);
+}
+
+function isHandshakeUnauthorized(error: unknown): boolean {
+  const raw = error instanceof Error ? error.message : String(error ?? "");
+  return raw.includes("401") || raw.toLowerCase().includes("unauthorized");
+}
+
+async function tryRefreshAccessToken(): Promise<string | null> {
+  const refreshToken = tokenStore.getRefreshToken();
+  if (!refreshToken) return null;
+  try {
+    const authUrl = await ensureEndpointUrl("auth");
+    const { data } = await axios.post<GenericResult<LoginResponse>>(
+      `${authUrl}/refresh`,
+      { refreshToken },
+      { headers: { "Content-Type": "application/json" } },
+    );
+    if (!data.isSuccess || !data.data) return null;
+    tokenStore.setSession(data.data);
+    return data.data.accessToken;
+  } catch {
+    return null;
+  }
+}
+
+export interface UseTeamChatOptions {
+  isOpen: boolean;
+  activeView: "chat" | "people";
+  activeRoomKey: string;
+  onFallbackRoom: (roomKey: string) => void;
+}
+
+export function useTeamChat({
+  isOpen,
+  activeView,
+  activeRoomKey,
+  onFallbackRoom,
+}: UseTeamChatOptions) {
+  const { user, isAuthenticated, isBootstrapping, manifestError, isAdmin, canModerateChat } =
+    useAuth();
+
+  const shouldConnect =
+    isAuthenticated && !isBootstrapping && !Boolean(manifestError);
+
+  const [connectionState, setConnectionState] =
+    useState<ChatConnectionState>("disconnected");
+  const [rooms, setRooms] = useState<ChatRoomDto[]>([]);
+  const [roomsLoaded, setRoomsLoaded] = useState(false);
+  const [messagesByRoom, setMessagesByRoom] = useState<
+    Record<string, RoomMessageBucket>
+  >({});
+  const [presenceUsers, setPresenceUsers] = useState<UserPresenceDto[]>([]);
+  const [typingByRoom, setTypingByRoom] = useState<
+    Record<string, TypingEntry[]>
+  >({});
+  const [unreadByRoom, setUnreadByRoom] = useState<Record<string, number>>({});
+  const [sendingRoomKey, setSendingRoomKey] = useState<string | null>(null);
+  const [lastIncomingTick, setLastIncomingTick] = useState<{
+    roomKey: string;
+    messageId: string;
+    isOwn: boolean;
+  } | null>(null);
+
+  const clientRef = useRef<ChatSignalRClient | null>(null);
+  const isOpenRef = useRef(isOpen);
+  const activeViewRef = useRef(activeView);
+  const activeRoomKeyRef = useRef(activeRoomKey);
+  const userRef = useRef(user);
+  const isAdminRef = useRef(isAdmin);
+  const onFallbackRoomRef = useRef(onFallbackRoom);
+
+  useEffect(() => {
+    isOpenRef.current = isOpen;
+  }, [isOpen]);
+
+  useEffect(() => {
+    activeViewRef.current = activeView;
+  }, [activeView]);
+
+  useEffect(() => {
+    activeRoomKeyRef.current = activeRoomKey;
+  }, [activeRoomKey]);
+
+  useEffect(() => {
+    userRef.current = user;
+    isAdminRef.current = isAdmin;
+  }, [user, isAdmin]);
+
+  useEffect(() => {
+    onFallbackRoomRef.current = onFallbackRoom;
+  }, [onFallbackRoom]);
+
+  const upsertMessageLocal = useCallback((message: ChatMessageDto) => {
+    setMessagesByRoom((prev) => {
+      const bucket = prev[message.roomKey] ?? EMPTY_BUCKET;
+      const alreadyExists = bucket.items.some((m) => m.id === message.id);
+      if (alreadyExists) return prev;
+      return {
+        ...prev,
+        [message.roomKey]: {
+          ...bucket,
+          items: mergeMessages(bucket.items, [message]),
+        },
+      };
+    });
+  }, []);
+
+  const removeMessageLocal = useCallback(
+    (roomKey: string, messageId: string) => {
+      setMessagesByRoom((prev) => {
+        const bucket = prev[roomKey];
+        if (!bucket) return prev;
+        return {
+          ...prev,
+          [roomKey]: {
+            ...bucket,
+            items: bucket.items.filter((m) => m.id !== messageId),
+          },
+        };
+      });
+    },
+    [],
+  );
+
+  const loadRoomPage = useCallback(
+    async (roomKey: string, pageNumber: number, mode: "initial" | "older" | "sync") => {
+      setMessagesByRoom((prev) => {
+        const bucket = prev[roomKey] ?? EMPTY_BUCKET;
+        if (mode === "older" && (bucket.loadingMore || !bucket.hasNextPage)) {
+          return prev;
+        }
+        if (mode === "initial" && bucket.loading) {
+          return prev;
+        }
+        return {
+          ...prev,
+          [roomKey]: {
+            ...bucket,
+            loading: mode === "initial",
+            loadingMore: mode === "older",
+            error: mode === "initial" ? null : bucket.error,
+          },
+        };
+      });
+
+      try {
+        const page = await getChatRoomMessages(roomKey, {
+          pageNumber,
+          pageSize: MESSAGE_PAGE_SIZE,
+        });
+
+        setMessagesByRoom((prev) => {
+          const bucket = prev[roomKey] ?? EMPTY_BUCKET;
+          const merged =
+            mode === "initial"
+              ? mergeMessages([], page.items)
+              : mergeMessages(bucket.items, page.items);
+          return {
+            ...prev,
+            [roomKey]: {
+              items: merged,
+              pageNumber:
+                mode === "sync"
+                  ? Math.max(bucket.pageNumber, page.pageNumber)
+                  : page.pageNumber,
+              hasNextPage:
+                mode === "sync" && bucket.loaded
+                  ? bucket.hasNextPage
+                  : page.hasNextPage,
+              loaded: true,
+              loading: false,
+              loadingMore: false,
+              error: null,
+            },
+          };
+        });
+      } catch (error) {
+        const errMsg = extractChatErrorMessage(error);
+        const status =
+          typeof error === "object" && error !== null
+            ? (error as { status?: number; response?: { status?: number } }).status ??
+              (error as { response?: { status?: number } }).response?.status
+            : undefined;
+
+        setMessagesByRoom((prev) => {
+          const bucket = prev[roomKey] ?? EMPTY_BUCKET;
+          return {
+            ...prev,
+            [roomKey]: {
+              ...bucket,
+              loading: false,
+              loadingMore: false,
+              error: errMsg,
+            },
+          };
+        });
+
+        if (status === 403 && roomKey !== CHAT_GENERAL_ROOM_KEY) {
+          showGlobalToast({
+            severity: "warn",
+            summary: "Oda Erişimi",
+            detail: "Bu odaya erişim yetkiniz bulunmamaktadır.",
+            life: 3500,
+          });
+          onFallbackRoomRef.current(CHAT_GENERAL_ROOM_KEY);
+        }
+      }
+    },
+    [],
+  );
+
+  // Presence + rooms + SignalR lifecycle
+  useEffect(() => {
+    if (!shouldConnect) {
+      return;
+    }
+
+    let disposed = false;
+
+    const refreshRoomsAndPresence = async () => {
+      const [roomsRes, presenceRes] = await Promise.allSettled([
+        getChatRooms(),
+        getChatPresence(),
+      ]);
+
+      if (disposed) return;
+
+      if (roomsRes.status === "fulfilled") {
+        setRooms(sortRooms(roomsRes.value));
+        setRoomsLoaded(true);
+      } else {
+        setRoomsLoaded(true);
+      }
+
+      if (presenceRes.status === "fulfilled") {
+        setPresenceUsers(sortPresenceUsers(presenceRes.value.users));
+      }
+    };
+
+    const handleIncomingMessage = (message: ChatMessageDto) => {
+      if (disposed) return;
+
+      const currentUserId = userRef.current?.id ?? null;
+      const isOwn = Boolean(
+        currentUserId && message.senderUserId === currentUserId,
+      );
+
+      let wasNew = false;
+      setMessagesByRoom((prev) => {
+        const bucket = prev[message.roomKey] ?? EMPTY_BUCKET;
+        if (bucket.items.some((m) => m.id === message.id)) {
+          return prev;
+        }
+        wasNew = true;
+        return {
+          ...prev,
+          [message.roomKey]: {
+            ...bucket,
+            items: mergeMessages(bucket.items, [message]),
+          },
+        };
+      });
+
+      // Clear typing state for sender when message arrives
+      if (message.senderUserId) {
+        setTypingByRoom((prev) => {
+          const list = prev[message.roomKey];
+          if (!list || !list.some((t) => t.userId === message.senderUserId)) {
+            return prev;
+          }
+          return {
+            ...prev,
+            [message.roomKey]: list.filter(
+              (t) => t.userId !== message.senderUserId,
+            ),
+          };
+        });
+      }
+
+      // Update room summary counters
+      setRooms((prev) =>
+        prev.map((r) =>
+          r.roomKey === message.roomKey
+            ? {
+                ...r,
+                messageCount: r.messageCount + 1,
+                lastMessageAtUtc: message.sentAtUtc,
+              }
+            : r,
+        ),
+      );
+
+      setLastIncomingTick({
+        roomKey: message.roomKey,
+        messageId: message.id,
+        isOwn,
+      });
+
+      const isViewingThisRoom =
+        isOpenRef.current &&
+        activeViewRef.current === "chat" &&
+        activeRoomKeyRef.current === message.roomKey;
+
+      // Only user messages from others increment unread count and show optional toast
+      if (message.messageType === "User" && !isOwn && !isViewingThisRoom) {
+        setUnreadByRoom((prev) => ({
+          ...prev,
+          [message.roomKey]: (prev[message.roomKey] ?? 0) + 1,
+        }));
+
+        if (wasNew || !isOpenRef.current) {
+          const preview =
+            message.content.length > 72
+              ? `${message.content.slice(0, 72)}...`
+              : message.content;
+          showGlobalToast({
+            severity: "info",
+            summary: message.senderFullName,
+            detail: preview,
+            life: 3200,
+          });
+        }
+      }
+    };
+
+    const handleMessageDeleted = (payload: {
+      messageId: string;
+      roomKey: string;
+    }) => {
+      if (disposed) return;
+      removeMessageLocal(payload.roomKey, payload.messageId);
+    };
+
+    const handlePresenceChanged = (presence: UserPresenceDto) => {
+      if (disposed) return;
+      setPresenceUsers((prev) => {
+        const idx = prev.findIndex((u) => u.userId === presence.userId);
+        const next =
+          idx === -1
+            ? [...prev, presence]
+            : prev.map((u, i) => (i === idx ? presence : u));
+        return sortPresenceUsers(next);
+      });
+    };
+
+    const handleTypingChanged = (typing: TypingStatusDto) => {
+      if (disposed) return;
+      const currentUserId = userRef.current?.id ?? null;
+      if (currentUserId && typing.userId === currentUserId) return;
+
+      setTypingByRoom((prev) => {
+        const list = prev[typing.roomKey] ?? [];
+        const withoutUser = list.filter((t) => t.userId !== typing.userId);
+        if (!typing.isTyping) {
+          return withoutUser.length === list.length
+            ? prev
+            : { ...prev, [typing.roomKey]: withoutUser };
+        }
+        return {
+          ...prev,
+          [typing.roomKey]: [
+            ...withoutUser,
+            {
+              userId: typing.userId,
+              userName: typing.userName,
+              fullName: typing.fullName,
+              expiresAt: Date.now() + TYPING_TTL_MS,
+            },
+          ],
+        };
+      });
+    };
+
+    const handleRoomCreated = (room: ChatRoomDto) => {
+      if (disposed) return;
+      const roles = userRef.current?.roles ?? [];
+      if (!isUserAllowedInRoom(room, roles, isAdminRef.current)) return;
+
+      setRooms((prev) => {
+        if (prev.some((r) => r.roomKey === room.roomKey)) return prev;
+        return sortRooms([...prev, room]);
+      });
+
+      void clientRef.current?.joinRoom(room.roomKey).catch(() => undefined);
+    };
+
+    const startChat = async () => {
+      await refreshRoomsAndPresence();
+      if (disposed) return;
+
+      const hubUrl = await resolveChatHubUrl();
+      if (disposed) return;
+
+      const client = new ChatSignalRClient(
+        hubUrl,
+        () => tokenStore.getAccessToken(),
+        {
+          onMessage: handleIncomingMessage,
+          onMessageDeleted: handleMessageDeleted,
+          onPresenceChanged: handlePresenceChanged,
+          onTypingChanged: handleTypingChanged,
+          onRoomCreated: handleRoomCreated,
+          onConnectionStateChange: (state) => {
+            if (!disposed) setConnectionState(state);
+          },
+          onReconnectedSync: async () => {
+            if (disposed) return;
+            const currentClient = clientRef.current;
+            if (!currentClient) return;
+
+            const [roomsRes, presenceRes] = await Promise.allSettled([
+              currentClient.getAccessibleRooms(),
+              getChatPresence(),
+            ]);
+
+            if (disposed) return;
+
+            if (roomsRes.status === "fulfilled") {
+              setRooms(sortRooms(roomsRes.value));
+            }
+            if (presenceRes.status === "fulfilled") {
+              setPresenceUsers(sortPresenceUsers(presenceRes.value.users));
+            }
+
+            if (isOpenRef.current && activeViewRef.current === "chat") {
+              await loadRoomPage(activeRoomKeyRef.current, 1, "sync");
+            }
+          },
+        },
+      );
+
+      clientRef.current = client;
+
+      try {
+        await client.start();
+      } catch (err) {
+        if (!disposed && isHandshakeUnauthorized(err)) {
+          const newToken = await tryRefreshAccessToken();
+          if (newToken && !disposed) {
+            await client.start().catch(() => undefined);
+          }
+        }
+      }
+
+      if (!disposed && client.isConnected) {
+        const [roomsRes, onlineRes] = await Promise.allSettled([
+          client.getAccessibleRooms(),
+          client.getOnlineUsers(),
+        ]);
+        if (disposed) return;
+
+        if (roomsRes.status === "fulfilled" && roomsRes.value.length > 0) {
+          setRooms(sortRooms(roomsRes.value));
+          setRoomsLoaded(true);
+        }
+        if (onlineRes.status === "fulfilled" && onlineRes.value.length > 0) {
+          setPresenceUsers((prev) => {
+            const byId = new Map<string, UserPresenceDto>();
+            for (const u of prev) byId.set(u.userId, u);
+            for (const u of onlineRes.value) byId.set(u.userId, u);
+            return sortPresenceUsers(Array.from(byId.values()));
+          });
+        }
+      }
+    };
+
+    const unregisterLogout = registerBeforeLogoutHook(async () => {
+      const activeClient = clientRef.current;
+      clientRef.current = null;
+      if (activeClient) {
+        await activeClient.stop();
+      }
+    });
+
+    void startChat();
+
+    return () => {
+      disposed = true;
+      unregisterLogout();
+      const activeClient = clientRef.current;
+      clientRef.current = null;
+      if (activeClient) {
+        void activeClient.stop();
+      }
+    };
+  }, [shouldConnect, loadRoomPage, removeMessageLocal]);
+
+  // Typing TTL cleanup (6s failsafe so stale indicators vanish)
+  useEffect(() => {
+    const interval = window.setInterval(() => {
+      const now = Date.now();
+      setTypingByRoom((prev) => {
+        let changed = false;
+        const next: Record<string, TypingEntry[]> = {};
+        for (const [roomKey, list] of Object.entries(prev)) {
+          const filtered = list.filter((entry) => entry.expiresAt > now);
+          if (filtered.length !== list.length) {
+            changed = true;
+          }
+          if (filtered.length > 0) {
+            next[roomKey] = filtered;
+          }
+        }
+        return changed ? next : prev;
+      });
+    }, 2000);
+
+    return () => window.clearInterval(interval);
+  }, []);
+
+  // Load initial messages when opening a room that hasn't loaded yet
+  useEffect(() => {
+    if (!shouldConnect || !isOpen || activeView !== "chat") return;
+    const timer = window.setTimeout(() => {
+      setUnreadByRoom((prev) => {
+        if (!prev[activeRoomKey]) return prev;
+        const next = { ...prev };
+        delete next[activeRoomKey];
+        return next;
+      });
+      setMessagesByRoom((prev) => {
+        const bucket = prev[activeRoomKey];
+        if (!bucket || (!bucket.loaded && !bucket.loading)) {
+          void loadRoomPage(activeRoomKey, 1, "initial");
+        }
+        return prev;
+      });
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, [shouldConnect, isOpen, activeView, activeRoomKey, loadRoomPage]);
+
+  const loadOlderMessages = useCallback(
+    async (roomKey: string) => {
+      const bucket = messagesByRoom[roomKey];
+      if (!bucket || !bucket.hasNextPage || bucket.loadingMore) return;
+      await loadRoomPage(roomKey, bucket.pageNumber + 1, "older");
+    },
+    [messagesByRoom, loadRoomPage],
+  );
+
+  const retryLoadRoom = useCallback(
+    async (roomKey: string) => {
+      await loadRoomPage(roomKey, 1, "initial");
+    },
+    [loadRoomPage],
+  );
+
+  const sendMessage = useCallback(
+    async (roomKey: string, rawContent: string): Promise<ChatMessageDto> => {
+      const content = rawContent.trim();
+      if (!content) {
+        throw new Error("Mesaj içeriği boş olamaz.");
+      }
+      if (content.length > 4000) {
+        throw new Error("Mesaj en fazla 4000 karakter olabilir.");
+      }
+
+      setSendingRoomKey(roomKey);
+      try {
+        const client = clientRef.current;
+        const sent =
+          client && client.isConnected
+            ? await client.sendMessage(roomKey, content)
+            : await sendChatMessageRest(roomKey, { content });
+
+        upsertMessageLocal(sent);
+        setLastIncomingTick({
+          roomKey: sent.roomKey,
+          messageId: sent.id,
+          isOwn: true,
+        });
+        return sent;
+      } finally {
+        setSendingRoomKey(null);
+      }
+    },
+    [upsertMessageLocal],
+  );
+
+  const deleteMessage = useCallback(
+    async (message: ChatMessageDto): Promise<void> => {
+      if (!canModerateChat) {
+        throw new Error("Mesaj silme yetkisi yalnızca Admin rolüne aittir.");
+      }
+
+      try {
+        const client = clientRef.current;
+        if (client && client.isConnected) {
+          await client.deleteMessage(message.id);
+        } else {
+          await deleteChatMessageRest(message.id);
+        }
+        removeMessageLocal(message.roomKey, message.id);
+      } catch (error) {
+        const msg = extractChatErrorMessage(error);
+        const status =
+          typeof error === "object" && error !== null
+            ? (error as { status?: number; response?: { status?: number } }).status ??
+              (error as { response?: { status?: number } }).response?.status
+            : undefined;
+
+        if (status === 404 || msg.toLowerCase().includes("bulunamadı")) {
+          removeMessageLocal(message.roomKey, message.id);
+          return;
+        }
+        throw new Error(msg);
+      }
+    },
+    [canModerateChat, removeMessageLocal],
+  );
+
+  const notifyTyping = useCallback((roomKey: string) => {
+    void clientRef.current?.notifyTyping(roomKey);
+  }, []);
+
+  const notifyStopTyping = useCallback((roomKey: string) => {
+    void clientRef.current?.notifyStopTyping(roomKey);
+  }, []);
+
+  const addRoom = useCallback(
+    async (request: CreateChatRoomRequest): Promise<ChatRoomDto> => {
+      const created = await createChatRoom(request);
+      setRooms((prev) => {
+        if (prev.some((r) => r.roomKey === created.roomKey)) return prev;
+        return sortRooms([...prev, created]);
+      });
+      if (clientRef.current?.isConnected) {
+        await clientRef.current.joinRoom(created.roomKey).catch(() => undefined);
+      }
+      return created;
+    },
+    [],
+  );
+
+  const removeRoom = useCallback(
+    async (roomKey: string): Promise<void> => {
+      await deleteChatRoom(roomKey);
+      setRooms((prev) => prev.filter((r) => r.roomKey !== roomKey));
+      setMessagesByRoom((prev) => {
+        const next = { ...prev };
+        delete next[roomKey];
+        return next;
+      });
+      setUnreadByRoom((prev) => {
+        const next = { ...prev };
+        delete next[roomKey];
+        return next;
+      });
+      if (activeRoomKeyRef.current === roomKey) {
+        onFallbackRoomRef.current(CHAT_GENERAL_ROOM_KEY);
+      }
+    },
+    [],
+  );
+
+  const refreshPresence = useCallback(async () => {
+    try {
+      const snapshot = await getChatPresence();
+      setPresenceUsers(sortPresenceUsers(snapshot.users));
+    } catch {
+      // Keep existing snapshot on transient error
+    }
+  }, []);
+
+  const onlineCount = useMemo(
+    () => presenceUsers.filter((u) => u.isOnline).length,
+    [presenceUsers],
+  );
+
+  const totalUnread = useMemo(
+    () => Object.values(unreadByRoom).reduce((sum, count) => sum + count, 0),
+    [unreadByRoom],
+  );
+
+  return {
+    connectionState,
+    rooms,
+    roomsLoaded,
+    activeBucket: messagesByRoom[activeRoomKey] ?? EMPTY_BUCKET,
+    presenceUsers,
+    onlineCount,
+    totalUsersCount: presenceUsers.length,
+    typingUsers: typingByRoom[activeRoomKey] ?? [],
+    unreadByRoom,
+    totalUnread,
+    sendingRoomKey,
+    lastIncomingTick,
+    loadOlderMessages,
+    retryLoadRoom,
+    sendMessage,
+    deleteMessage,
+    notifyTyping,
+    notifyStopTyping,
+    addRoom,
+    removeRoom,
+    refreshPresence,
+  };
+}
+
