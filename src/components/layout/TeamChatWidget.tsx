@@ -234,6 +234,9 @@ export function TeamChatWidget() {
   const [hasNewBelow, setHasNewBelow] = useState(false);
   const [copiedMsgId, setCopiedMsgId] = useState<string | null>(null);
   const [emojiOpen, setEmojiOpen] = useState(false);
+  const [expandedSystemGroups, setExpandedSystemGroups] = useState<
+    Record<string, boolean>
+  >({});
 
   // Oda içi mesaj arama
   const [searchOpen, setSearchOpen] = useState(false);
@@ -302,6 +305,66 @@ export function TeamChatWidget() {
   const displayedItems = isSearching
     ? searchState.items
     : chat.activeBucket.items;
+
+  type DisplayEntry =
+    | {
+        kind: "system-group";
+        key: string;
+        dayKey: string;
+        showDateDivider: boolean;
+        items: ChatMessageDto[];
+      }
+    | {
+        kind: "user";
+        key: string;
+        dayKey: string;
+        showDateDivider: boolean;
+        grouped: boolean;
+        msg: ChatMessageDto;
+      };
+
+  const displayEntries = useMemo<DisplayEntry[]>(() => {
+    const entries: DisplayEntry[] = [];
+    let prevDayKey: string | null = null;
+    let prevUserMsg: ChatMessageDto | undefined;
+
+    for (const msg of displayedItems) {
+      const dayKey = new Date(msg.sentAtUtc).toDateString();
+      const showDateDivider = prevDayKey !== dayKey;
+
+      if (msg.messageType === "System") {
+        const last = entries[entries.length - 1];
+        if (last && last.kind === "system-group" && last.dayKey === dayKey) {
+          last.items.push(msg);
+        } else {
+          entries.push({
+            kind: "system-group",
+            key: `sys-${msg.id}`,
+            dayKey,
+            showDateDivider,
+            items: [msg],
+          });
+        }
+        prevUserMsg = undefined;
+      } else {
+        const grouped =
+          !showDateDivider && isSameMessageGroup(prevUserMsg, msg);
+        entries.push({
+          kind: "user",
+          key: msg.id,
+          dayKey,
+          showDateDivider,
+          grouped,
+          msg,
+        });
+        prevUserMsg = msg;
+      }
+
+      prevDayKey = dayKey;
+    }
+
+    return entries;
+  }, [displayedItems]);
 
   const scrollToBottom = useCallback((behavior: ScrollBehavior = "auto") => {
     const el = listRef.current;
@@ -780,87 +843,169 @@ export function TeamChatWidget() {
         onScroll={handleMessageScroll}
         className="flex-1 overflow-y-auto px-3.5 py-3.5"
       >
-        {!isSearching && chat.activeBucket.loadingMore ? (
-          <div className="mb-3 flex justify-center">
-            <span className="inline-flex items-center gap-2 rounded-full bg-white/95 px-3 py-1 text-[11px] font-medium text-[#54656f] shadow-xs">
-              <i className="pi pi-spin pi-spinner text-[10px] text-[#00a884]" />
-              Eski mesajlar yükleniyor...
-            </span>
-          </div>
-        ) : null}
+        <div className="flex min-h-full flex-col justify-end">
+          {!isSearching && chat.activeBucket.loadingMore ? (
+            <div className="mb-3 flex justify-center">
+              <span className="inline-flex items-center gap-2 rounded-full bg-white/95 px-3 py-1 text-[11px] font-medium text-[#54656f] shadow-xs">
+                <i className="pi pi-spin pi-spinner text-[10px] text-[#00a884]" />
+                Eski mesajlar yükleniyor...
+              </span>
+            </div>
+          ) : null}
 
-        {(isSearching ? searchState.loading : chat.activeBucket.loading) ? (
-          <div className="space-y-3 py-2" role="status" aria-busy="true">
-            <div className="flex items-start gap-2">
-              <Skeleton shape="circle" size="1.85rem" />
-              <Skeleton width="66%" height="3.2rem" borderRadius="14px" />
+          {(isSearching ? searchState.loading : chat.activeBucket.loading) ? (
+            <div className="space-y-3 py-2" role="status" aria-busy="true">
+              <div className="flex items-start gap-2">
+                <Skeleton shape="circle" size="1.85rem" />
+                <Skeleton width="66%" height="3.2rem" borderRadius="14px" />
+              </div>
+              <div className="flex justify-end">
+                <Skeleton width="56%" height="2.75rem" borderRadius="14px" />
+              </div>
+              <div className="flex justify-center">
+                <Skeleton width="42%" height="1.4rem" borderRadius="999px" />
+              </div>
+              <div className="flex items-start gap-2">
+                <Skeleton shape="circle" size="1.85rem" />
+                <Skeleton width="72%" height="3.5rem" borderRadius="14px" />
+              </div>
+              <div className="flex justify-end">
+                <Skeleton width="60%" height="2.7rem" borderRadius="14px" />
+              </div>
             </div>
-            <div className="flex justify-end">
-              <Skeleton width="56%" height="2.75rem" borderRadius="14px" />
-            </div>
-            <div className="flex justify-center">
-              <Skeleton width="42%" height="1.4rem" borderRadius="999px" />
-            </div>
-            <div className="flex items-start gap-2">
-              <Skeleton shape="circle" size="1.85rem" />
-              <Skeleton width="72%" height="3.5rem" borderRadius="14px" />
-            </div>
-            <div className="flex justify-end">
-              <Skeleton width="60%" height="2.7rem" borderRadius="14px" />
-            </div>
-          </div>
-        ) : (isSearching ? searchState.error : chat.activeBucket.error) &&
-          displayedItems.length === 0 ? (
-          <div className="flex h-full flex-col items-center justify-center gap-2.5 px-6 text-center">
-            <span className="flex h-12 w-12 items-center justify-center rounded-full bg-white text-amber-600 shadow-xs">
-              <i className="pi pi-exclamation-triangle text-lg" />
-            </span>
-            <p className="m-0 max-w-xs rounded-xl bg-white/90 px-3.5 py-2 text-xs leading-relaxed text-[#54656f] shadow-xs">
-              {isSearching ? searchState.error : chat.activeBucket.error}
-            </p>
-            {!isSearching ? (
-              <button
-                type="button"
-                onClick={() => void chat.retryLoadRoom(activeRoomKey)}
-                className="cursor-pointer rounded-full border-0 bg-[#00a884] px-4 py-1.5 text-xs font-semibold text-white shadow-xs transition-colors hover:bg-[#008f72]"
-              >
-                Tekrar Dene
-              </button>
-            ) : null}
-          </div>
-        ) : displayedItems.length === 0 ? (
-          <div className="flex h-full flex-col items-center justify-center gap-2.5 px-6 text-center">
-            <span className="flex h-14 w-14 items-center justify-center rounded-full bg-white text-[#00a884] shadow-sm">
-              <i
-                className={
-                  isSearching
-                    ? "pi pi-search text-xl"
-                    : "pi pi-comments text-xl"
-                }
-              />
-            </span>
-            <div className="rounded-xl bg-white/90 px-4 py-2.5 shadow-xs">
-              <p className="m-0 text-sm font-semibold text-[#111b21]">
-                {isSearching ? "Eşleşen mesaj bulunamadı" : "Henüz mesaj yok"}
+          ) : (isSearching ? searchState.error : chat.activeBucket.error) &&
+            displayedItems.length === 0 ? (
+            <div className="my-auto flex flex-col items-center justify-center gap-2.5 px-6 py-8 text-center">
+              <span className="flex h-12 w-12 items-center justify-center rounded-full bg-white text-amber-600 shadow-xs">
+                <i className="pi pi-exclamation-triangle text-lg" />
+              </span>
+              <p className="m-0 max-w-xs rounded-xl bg-white/90 px-3.5 py-2 text-xs leading-relaxed text-[#54656f] shadow-xs">
+                {isSearching ? searchState.error : chat.activeBucket.error}
               </p>
-              <p className="m-0 mt-0.5 max-w-xs text-xs text-[#667781]">
-                {isSearching
-                  ? `"${messageSearch.trim()}" araması için sonuç çıkmadı.`
-                  : "Ekip arkadaşlarınızla sohbeti başlatmak için ilk mesajı gönderin."}
-              </p>
+              {!isSearching ? (
+                <button
+                  type="button"
+                  onClick={() => void chat.retryLoadRoom(activeRoomKey)}
+                  className="cursor-pointer rounded-full border-0 bg-[#00a884] px-4 py-1.5 text-xs font-semibold text-white shadow-xs transition-colors hover:bg-[#008f72]"
+                >
+                  Tekrar Dene
+                </button>
+              ) : null}
             </div>
-          </div>
-        ) : (
-          displayedItems.map((msg, index) => {
-            const prev = displayedItems[index - 1];
-            const showDateDivider =
-              !prev ||
-              new Date(prev.sentAtUtc).toDateString() !==
-                new Date(msg.sentAtUtc).toDateString();
+          ) : displayEntries.length === 0 ? (
+            <div className="my-auto flex flex-col items-center justify-center gap-2.5 px-6 py-8 text-center">
+              <span className="flex h-14 w-14 items-center justify-center rounded-full bg-white text-[#00a884] shadow-sm">
+                <i
+                  className={
+                    isSearching
+                      ? "pi pi-search text-xl"
+                      : "pi pi-comments text-xl"
+                  }
+                />
+              </span>
+              <div className="rounded-xl bg-white/90 px-4 py-2.5 shadow-xs">
+                <p className="m-0 text-sm font-semibold text-[#111b21]">
+                  {isSearching ? "Eşleşen mesaj bulunamadı" : "Henüz mesaj yok"}
+                </p>
+                <p className="m-0 mt-0.5 max-w-xs text-xs text-[#667781]">
+                  {isSearching
+                    ? `"${messageSearch.trim()}" araması için sonuç çıkmadı.`
+                    : "Ekip arkadaşlarınızla sohbeti başlatmak için ilk mesajı gönderin."}
+                </p>
+              </div>
+            </div>
+          ) : (
+            displayEntries.map((entry) => {
+              if (entry.kind === "system-group") {
+                const isGroupExpanded = Boolean(
+                  expandedSystemGroups[entry.key],
+                );
+                const latest = entry.items[entry.items.length - 1];
+                const extraCount = entry.items.length - 1;
+                const renderNoticeDot = (text: string) => {
+                  const isJoin = text.toLocaleLowerCase("tr-TR").includes("aktif");
+                  return (
+                    <span
+                      aria-hidden="true"
+                      className={`h-1.5 w-1.5 shrink-0 rounded-full ${
+                        isJoin ? "bg-[#00a884]/70" : "bg-[#8696a0]/70"
+                      }`}
+                    />
+                  );
+                };
 
-            if (msg.messageType === "System") {
+                return (
+                  <Fragment key={entry.key}>
+                    {entry.showDateDivider ? (
+                      <div className="my-3 flex justify-center">
+                        <span className="rounded-lg bg-white/95 px-3 py-1 text-[11px] font-medium text-[#54656f] shadow-xs">
+                          {formatDayLabel(latest.sentAtUtc)}
+                        </span>
+                      </div>
+                    ) : null}
+
+                    {extraCount === 0 ? (
+                      <div className="my-1 flex justify-center px-2">
+                        <span className="inline-flex items-center gap-1.5 rounded-full bg-black/[0.04] px-2.5 py-0.5 text-[10.5px] text-[#667781]">
+                          {renderNoticeDot(latest.content)}
+                          <span>{latest.content}</span>
+                          <span className="text-[9.5px] text-[#8696a0] tabular-nums">
+                            {formatTime(latest.sentAtUtc)}
+                          </span>
+                        </span>
+                      </div>
+                    ) : (
+                      <div className="my-1 flex flex-col items-center gap-1 px-2">
+                        <div className="inline-flex flex-wrap items-center justify-center gap-1.5 rounded-full bg-black/[0.04] px-2.5 py-0.5 text-[10.5px] text-[#667781]">
+                          {renderNoticeDot(latest.content)}
+                          <span>{latest.content}</span>
+                          <span className="text-[9.5px] text-[#8696a0] tabular-nums">
+                            {formatTime(latest.sentAtUtc)}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setExpandedSystemGroups((prev) => ({
+                                ...prev,
+                                [entry.key]: !prev[entry.key],
+                              }))
+                            }
+                            className="cursor-pointer rounded-full border-0 bg-white/75 px-1.5 py-0.25 text-[10px] font-medium text-[#54656f] transition-colors hover:bg-white hover:text-[#008069]"
+                          >
+                            {isGroupExpanded
+                              ? "gizle"
+                              : `+${extraCount} hareket`}
+                          </button>
+                        </div>
+
+                        {isGroupExpanded ? (
+                          <div className="flex flex-col items-center gap-0.5 py-0.5">
+                            {entry.items.slice(0, -1).map((sysMsg) => (
+                              <span
+                                key={sysMsg.id}
+                                className="inline-flex items-center gap-1.5 text-[10px] text-[#667781]/90"
+                              >
+                                {renderNoticeDot(sysMsg.content)}
+                                <span>{sysMsg.content}</span>
+                                <span className="text-[9.5px] text-[#8696a0] tabular-nums">
+                                  {formatTime(sysMsg.sentAtUtc)}
+                                </span>
+                              </span>
+                            ))}
+                          </div>
+                        ) : null}
+                      </div>
+                    )}
+                  </Fragment>
+                );
+              }
+
+              const { msg, showDateDivider, grouped } = entry;
+              const isOwn = Boolean(user && msg.senderUserId === user.id);
+              const senderKey = msg.senderUserId ?? msg.senderUserName;
+
               return (
-                <Fragment key={msg.id}>
+                <Fragment key={entry.key}>
                   {showDateDivider ? (
                     <div className="my-3 flex justify-center">
                       <span className="rounded-lg bg-white/95 px-3 py-1 text-[11px] font-medium text-[#54656f] shadow-xs">
@@ -868,173 +1013,149 @@ export function TeamChatWidget() {
                       </span>
                     </div>
                   ) : null}
-                  <div className="erp-msg-pop my-1.5 flex justify-center px-2">
-                    <span className="inline-flex items-center gap-1.5 rounded-lg border border-[#efe2a8]/80 bg-[#fff5c4]/95 px-3 py-1 text-[11px] font-medium text-[#54656f] shadow-xs">
-                      <span>{msg.content}</span>
-                      <span className="text-[10px] text-[#7c7451] tabular-nums">
-                        {formatTime(msg.sentAtUtc)}
-                      </span>
-                    </span>
-                  </div>
-                </Fragment>
-              );
-            }
-
-            const isOwn = Boolean(user && msg.senderUserId === user.id);
-            const grouped = !showDateDivider && isSameMessageGroup(prev, msg);
-            const senderKey = msg.senderUserId ?? msg.senderUserName;
-
-            return (
-              <Fragment key={msg.id}>
-                {showDateDivider ? (
-                  <div className="my-3 flex justify-center">
-                    <span className="rounded-lg bg-white/95 px-3 py-1 text-[11px] font-medium text-[#54656f] shadow-xs">
-                      {formatDayLabel(msg.sentAtUtc)}
-                    </span>
-                  </div>
-                ) : null}
-
-                <div
-                  className={`erp-msg-pop group flex items-end gap-1.5 ${
-                    grouped ? "mt-1" : "mt-2.5"
-                  } ${isOwn ? "justify-end" : "justify-start"}`}
-                >
-                  {!isOwn ? (
-                    grouped ? (
-                      <span className="w-7 shrink-0" aria-hidden="true" />
-                    ) : (
-                      <Avatar
-                        label={getInitials(
-                          msg.senderFullName || msg.senderUserName,
-                        )}
-                        shape="circle"
-                        className={`mb-0.5 h-7 w-7 shrink-0 text-[10px] font-semibold shadow-xs ${getAvatarColor(
-                          senderKey,
-                        )}`}
-                      />
-                    )
-                  ) : null}
-
-                  {isOwn ? (
-                    <div className="mb-1 flex shrink-0 items-center gap-1 opacity-0 transition-opacity group-hover:opacity-100">
-                      <button
-                        type="button"
-                        onClick={() => void handleCopyMessage(msg)}
-                        aria-label="Mesajı kopyala"
-                        title="Kopyala"
-                        className="flex h-6 w-6 cursor-pointer items-center justify-center rounded-full border-0 bg-white/90 text-[#54656f] shadow-xs hover:bg-white hover:text-[#008069]"
-                      >
-                        <i
-                          className={
-                            copiedMsgId === msg.id
-                              ? "pi pi-check text-[10px] text-[#00a884]"
-                              : "pi pi-copy text-[10px]"
-                          }
-                        />
-                      </button>
-                      {canModerateChat ? (
-                        <button
-                          type="button"
-                          onClick={() => handleDeleteMessage(msg)}
-                          aria-label="Mesajı sil"
-                          title="Mesajı sil"
-                          className="flex h-6 w-6 cursor-pointer items-center justify-center rounded-full border-0 bg-white/90 text-[#54656f] shadow-xs hover:bg-red-50 hover:text-red-600"
-                        >
-                          <i className="pi pi-trash text-[10px]" />
-                        </button>
-                      ) : null}
-                    </div>
-                  ) : null}
 
                   <div
-                    className={`max-w-[78%] rounded-xl px-3 py-2 text-[13px] shadow-[0_1px_1px_rgba(11,20,26,0.1)] ${
-                      isOwn
-                        ? grouped
-                          ? "bg-[#d9fdd3] text-[#111b21]"
-                          : "rounded-tr-sm bg-[#d9fdd3] text-[#111b21]"
-                        : grouped
-                          ? "bg-white text-[#111b21]"
-                          : "rounded-tl-sm bg-white text-[#111b21]"
-                    }`}
+                    className={`erp-msg-pop group flex items-end gap-1.5 ${
+                      grouped ? "mt-1" : "mt-2.5"
+                    } ${isOwn ? "justify-end" : "justify-start"}`}
                   >
-                    {!isOwn && !grouped ? (
-                      <div className="mb-0.5 flex flex-wrap items-center gap-1.5">
-                        <span
-                          className={`text-[11.5px] font-semibold ${getSenderNameColor(
+                    {!isOwn ? (
+                      grouped ? (
+                        <span className="w-7 shrink-0" aria-hidden="true" />
+                      ) : (
+                        <Avatar
+                          label={getInitials(
+                            msg.senderFullName || msg.senderUserName,
+                          )}
+                          shape="circle"
+                          className={`mb-0.5 h-7 w-7 shrink-0 text-[10px] font-semibold shadow-xs ${getAvatarColor(
                             senderKey,
                           )}`}
+                        />
+                      )
+                    ) : null}
+
+                    {isOwn ? (
+                      <div className="mb-1 flex shrink-0 items-center gap-1 opacity-0 transition-opacity group-hover:opacity-100">
+                        <button
+                          type="button"
+                          onClick={() => void handleCopyMessage(msg)}
+                          aria-label="Mesajı kopyala"
+                          title="Kopyala"
+                          className="flex h-6 w-6 cursor-pointer items-center justify-center rounded-full border-0 bg-white/90 text-[#54656f] shadow-xs hover:bg-white hover:text-[#008069]"
                         >
-                          {msg.senderFullName}
-                        </span>
-                        {msg.senderRoles[0] ? (
-                          <span className="rounded bg-[#f0f2f5] px-1.5 py-0.5 text-[9.5px] font-medium text-[#54656f]">
-                            {formatRoleLabel(msg.senderRoles[0])}
-                          </span>
+                          <i
+                            className={
+                              copiedMsgId === msg.id
+                                ? "pi pi-check text-[10px] text-[#00a884]"
+                                : "pi pi-copy text-[10px]"
+                            }
+                          />
+                        </button>
+                        {canModerateChat ? (
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteMessage(msg)}
+                            aria-label="Mesajı sil"
+                            title="Mesajı sil"
+                            className="flex h-6 w-6 cursor-pointer items-center justify-center rounded-full border-0 bg-white/90 text-[#54656f] shadow-xs hover:bg-red-50 hover:text-red-600"
+                          >
+                            <i className="pi pi-trash text-[10px]" />
+                          </button>
                         ) : null}
                       </div>
                     ) : null}
 
-                    <div className="flex flex-wrap items-end justify-end gap-x-2.5 gap-y-0.5">
-                      <p className="m-0 flex-1 whitespace-pre-wrap break-words leading-relaxed text-[#111b21]">
-                        {msg.content}
-                      </p>
+                    <div
+                      className={`max-w-[78%] rounded-xl px-3 py-2 text-[13px] shadow-[0_1px_1px_rgba(11,20,26,0.1)] ${
+                        isOwn
+                          ? grouped
+                            ? "bg-[#d9fdd3] text-[#111b21]"
+                            : "rounded-tr-sm bg-[#d9fdd3] text-[#111b21]"
+                          : grouped
+                            ? "bg-white text-[#111b21]"
+                            : "rounded-tl-sm bg-white text-[#111b21]"
+                      }`}
+                    >
+                      {!isOwn && !grouped ? (
+                        <div className="mb-0.5 flex flex-wrap items-center gap-1.5">
+                          <span
+                            className={`text-[11.5px] font-semibold ${getSenderNameColor(
+                              senderKey,
+                            )}`}
+                          >
+                            {msg.senderFullName}
+                          </span>
+                          {msg.senderRoles[0] ? (
+                            <span className="rounded bg-[#f0f2f5] px-1.5 py-0.5 text-[9.5px] font-medium text-[#54656f]">
+                              {formatRoleLabel(msg.senderRoles[0])}
+                            </span>
+                          ) : null}
+                        </div>
+                      ) : null}
 
-                      <span className="inline-flex shrink-0 items-center gap-1 self-end pb-[1px] text-[10px] text-[#667781] tabular-nums">
-                        <span>{formatTime(msg.sentAtUtc)}</span>
-                        {isOwn ? <DoubleCheckIcon /> : null}
-                      </span>
+                      <div className="flex flex-wrap items-end justify-end gap-x-2.5 gap-y-0.5">
+                        <p className="m-0 flex-1 whitespace-pre-wrap break-words leading-relaxed text-[#111b21]">
+                          {msg.content}
+                        </p>
+
+                        <span className="inline-flex shrink-0 items-center gap-1 self-end pb-[1px] text-[10px] text-[#667781] tabular-nums">
+                          <span>{formatTime(msg.sentAtUtc)}</span>
+                          {isOwn ? <DoubleCheckIcon /> : null}
+                        </span>
+                      </div>
                     </div>
-                  </div>
 
-                  {!isOwn ? (
-                    <div className="mb-1 flex shrink-0 items-center gap-1 opacity-0 transition-opacity group-hover:opacity-100">
-                      <button
-                        type="button"
-                        onClick={() => void handleCopyMessage(msg)}
-                        aria-label="Mesajı kopyala"
-                        title="Kopyala"
-                        className="flex h-6 w-6 cursor-pointer items-center justify-center rounded-full border-0 bg-white/90 text-[#54656f] shadow-xs hover:bg-white hover:text-[#008069]"
-                      >
-                        <i
-                          className={
-                            copiedMsgId === msg.id
-                              ? "pi pi-check text-[10px] text-[#00a884]"
-                              : "pi pi-copy text-[10px]"
-                          }
-                        />
-                      </button>
-                      {canModerateChat ? (
+                    {!isOwn ? (
+                      <div className="mb-1 flex shrink-0 items-center gap-1 opacity-0 transition-opacity group-hover:opacity-100">
                         <button
                           type="button"
-                          onClick={() => handleDeleteMessage(msg)}
-                          aria-label="Mesajı sil"
-                          title="Mesajı sil"
-                          className="flex h-6 w-6 cursor-pointer items-center justify-center rounded-full border-0 bg-white/90 text-[#54656f] shadow-xs hover:bg-red-50 hover:text-red-600"
+                          onClick={() => void handleCopyMessage(msg)}
+                          aria-label="Mesajı kopyala"
+                          title="Kopyala"
+                          className="flex h-6 w-6 cursor-pointer items-center justify-center rounded-full border-0 bg-white/90 text-[#54656f] shadow-xs hover:bg-white hover:text-[#008069]"
                         >
-                          <i className="pi pi-trash text-[10px]" />
+                          <i
+                            className={
+                              copiedMsgId === msg.id
+                                ? "pi pi-check text-[10px] text-[#00a884]"
+                                : "pi pi-copy text-[10px]"
+                            }
+                          />
                         </button>
-                      ) : null}
-                    </div>
-                  ) : null}
-                </div>
-              </Fragment>
-            );
-          })
-        )}
+                        {canModerateChat ? (
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteMessage(msg)}
+                            aria-label="Mesajı sil"
+                            title="Mesajı sil"
+                            className="flex h-6 w-6 cursor-pointer items-center justify-center rounded-full border-0 bg-white/90 text-[#54656f] shadow-xs hover:bg-red-50 hover:text-red-600"
+                          >
+                            <i className="pi pi-trash text-[10px]" />
+                          </button>
+                        ) : null}
+                      </div>
+                    ) : null}
+                  </div>
+                </Fragment>
+              );
+            })
+          )}
 
-        {/* Akış İçi Yazıyor Balonu */}
-        {typingText && !isSearching ? (
-          <div className="erp-msg-pop mt-2.5 flex items-center gap-2">
-            <div className="inline-flex items-center gap-2 rounded-xl rounded-tl-sm bg-white px-3 py-2 text-xs text-[#54656f] shadow-[0_1px_1px_rgba(11,20,26,0.1)]">
-              <span className="inline-flex gap-1">
-                <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-[#00a884] [animation-delay:0ms]" />
-                <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-[#00a884] [animation-delay:140ms]" />
-                <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-[#00a884] [animation-delay:280ms]" />
-              </span>
-              <span className="font-medium">{typingText}</span>
+          {/* Akış İçi Yazıyor Balonu */}
+          {typingText && !isSearching ? (
+            <div className="erp-msg-pop mt-2.5 flex items-center gap-2">
+              <div className="inline-flex items-center gap-2 rounded-xl rounded-tl-sm bg-white px-3 py-2 text-xs text-[#54656f] shadow-[0_1px_1px_rgba(11,20,26,0.1)]">
+                <span className="inline-flex gap-1">
+                  <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-[#00a884] [animation-delay:0ms]" />
+                  <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-[#00a884] [animation-delay:140ms]" />
+                  <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-[#00a884] [animation-delay:280ms]" />
+                </span>
+                <span className="font-medium">{typingText}</span>
+              </div>
             </div>
-          </div>
-        ) : null}
+          ) : null}
+        </div>
       </div>
 
       {hasNewBelow && !isSearching ? (
