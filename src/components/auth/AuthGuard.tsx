@@ -2,10 +2,48 @@
 
 import { useEffect } from "react";
 import type { ReactNode } from "react";
+import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { SystemStatusView } from "@/components/shared/SystemStatusView";
 import { useAuth } from "@/features/auth/AuthContext";
+import { BRAND_LOGO_URL, BRAND_NAME } from "@/lib/constants";
 import { getDiscoveryUrl } from "@/lib/endpoints";
+
+function CorporateSplashLoader({ statusText }: { statusText: string }) {
+  return (
+    <div
+      role="status"
+      aria-live="polite"
+      className="flex min-h-screen w-full flex-col items-center justify-center bg-gradient-to-b from-white via-slate-50 to-slate-100/70 px-6"
+    >
+      <div className="erp-fade-in flex flex-col items-center">
+        <Image
+          src={BRAND_LOGO_URL}
+          alt={BRAND_NAME}
+          width={160}
+          height={160}
+          unoptimized
+          loading="eager"
+          className="h-16 w-auto object-contain"
+        />
+
+        <div className="mt-7 h-1 w-48 overflow-hidden rounded-full bg-slate-200/80">
+          <div className="erp-indeterminate-bar h-full rounded-full bg-gradient-to-r from-blue-600 via-sky-500 to-blue-600" />
+        </div>
+
+        <div className="mt-3.5 flex items-center gap-2">
+          <span
+            aria-hidden="true"
+            className="h-1.5 w-1.5 animate-pulse rounded-full bg-blue-600"
+          />
+          <span className="text-xs font-medium tracking-wide text-slate-500">
+            {statusText}
+          </span>
+        </div>
+      </div>
+    </div>
+  );
+}
 
 export function AuthGuard({ children }: { children: ReactNode }) {
   const router = useRouter();
@@ -24,19 +62,7 @@ export function AuthGuard({ children }: { children: ReactNode }) {
     <>
       {!canShowContent ? (
         isBootstrapping ? (
-          <div className="flex min-h-screen w-full items-center justify-center bg-slate-50 px-4">
-            <div className="flex flex-col items-center gap-3 rounded-2xl border border-slate-200 bg-white px-8 py-7 shadow-xs">
-              <i className="pi pi-spin pi-spinner text-2xl text-blue-600" />
-              <div className="text-center">
-                <p className="m-0 text-sm font-semibold text-slate-900">
-                  Çalışma Alanı Yükleniyor
-                </p>
-                <p className="m-0 mt-1 text-xs text-slate-500">
-                  Oturum ve API bağlantısı doğrulanıyor...
-                </p>
-              </div>
-            </div>
-          </div>
+          <CorporateSplashLoader statusText="Sunucuya bağlanılıyor..." />
         ) : manifestError ? (
           <SystemStatusView
             variant="server-unreachable"
@@ -51,12 +77,7 @@ export function AuthGuard({ children }: { children: ReactNode }) {
             showBackButton={false}
           />
         ) : (
-          <div className="flex min-h-screen w-full items-center justify-center bg-slate-50 px-4">
-            <div className="flex items-center gap-2 text-sm text-slate-500">
-              <i className="pi pi-spin pi-spinner text-base text-blue-600" />
-              <span>Giriş ekranına yönlendiriliyor...</span>
-            </div>
-          </div>
+          <CorporateSplashLoader statusText="Yönlendiriliyor..." />
         )
       ) : null}
 
