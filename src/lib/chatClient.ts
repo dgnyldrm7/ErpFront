@@ -20,6 +20,7 @@ export interface ChatClientHandlers {
   onPresenceChanged: (presence: UserPresenceDto) => void;
   onTypingChanged: (typing: TypingStatusDto) => void;
   onRoomCreated: (room: ChatRoomDto) => void;
+  onDirectRoomOpened: (room: ChatRoomDto) => void;
   onConnectionStateChange: (state: ChatConnectionState) => void;
   onReconnectedSync: () => Promise<void> | void;
 }
@@ -94,6 +95,7 @@ export class ChatSignalRClient {
     connection.on("UserPresenceChanged", this.handlers.onPresenceChanged);
     connection.on("UserTypingChanged", this.handlers.onTypingChanged);
     connection.on("RoomCreated", this.handlers.onRoomCreated);
+    connection.on("DirectRoomOpened", this.handlers.onDirectRoomOpened);
 
     const recordDrop = (err?: Error) => {
       const lifetimeMs =
@@ -262,6 +264,24 @@ export class ChatSignalRClient {
     return this.ensureConnected().invoke<ChatMessageDto>(
       "SendMessage",
       roomKey,
+      content,
+    );
+  }
+
+  openDirectChat(targetUserId: string): Promise<ChatRoomDto> {
+    return this.ensureConnected().invoke<ChatRoomDto>(
+      "OpenDirectChat",
+      targetUserId,
+    );
+  }
+
+  sendDirectMessage(
+    targetUserId: string,
+    content: string,
+  ): Promise<ChatMessageDto> {
+    return this.ensureConnected().invoke<ChatMessageDto>(
+      "SendDirectMessage",
+      targetUserId,
       content,
     );
   }

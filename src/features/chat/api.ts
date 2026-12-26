@@ -103,3 +103,27 @@ export async function deleteChatRoom(roomKey: string): Promise<boolean> {
   );
 }
 
+export async function openDirectChatRest(
+  targetUserId: string,
+): Promise<ChatRoomDto> {
+  const url = await resolveChatUrl();
+  return unwrapResult(
+    http.post<GenericResult<ChatRoomDto>>(
+      `${url}/direct/${encodeURIComponent(targetUserId)}`,
+    ),
+  );
+}
+
+export async function sendDirectMessageRest(
+  targetUserId: string,
+  request: SendChatMessageRequest,
+): Promise<ChatMessageDto> {
+  const url = await resolveChatUrl();
+  return unwrapResult(
+    http.post<GenericResult<ChatMessageDto>>(
+      `${url}/direct/${encodeURIComponent(targetUserId)}/messages`,
+      request,
+    ),
+  );
+}
+

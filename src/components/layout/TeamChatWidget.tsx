@@ -234,6 +234,7 @@ export function TeamChatWidget() {
   const [hasNewBelow, setHasNewBelow] = useState(false);
   const [copiedMsgId, setCopiedMsgId] = useState<string | null>(null);
   const [emojiOpen, setEmojiOpen] = useState(false);
+  const [openingUserId, setOpeningUserId] = useState<string | null>(null);
   const [expandedSystemGroups, setExpandedSystemGroups] = useState<
     Record<string, boolean>
   >({});
@@ -279,9 +280,84 @@ export function TeamChatWidget() {
     [chat.rooms, activeRoomKey],
   );
 
-  const activeRoomName = formatRoomDisplayName(activeRoom.name);
-  const activeRoomDesc = formatRoomDescription(activeRoom.description);
+  const isDirectRoom = activeRoom.roomType === "Direct";
+  const directPeer = useMemo(() => {
+    if (!isDirectRoom) return null;
+    if (activeRoom.peerUserId) {
+      return (
+        chat.presenceUsers.find((u) => u.userId === activeRoom.peerUserId) ??
+        null
+      );
+    }
+    return null;
+  }, [isDirectRoom, activeRoom.peerUserId, chat.presenceUsers]);
+
+  const directPeerOnline = isDirectRoom
+    ? (directPeer?.isOnline ?? Boolean(activeRoom.peerIsOnline))
+    : false;
+  const directPeerName =
+    activeRoom.peerFullName || directPeer?.fullName || activeRoom.name;
+  const activeRoomName = isDirectRoom
+    ? directPeerName
+    : formatRoomDisplayName(activeRoom.name);
+  const activeRoomDesc = isDirectRoom
+    ? directPeerOnline
+      ? "Çevrimiçi · Özel Sohbet"
+      : `${formatLastSeen(directPeer?.lastSeenAtUtc ?? null)} · Özel Sohbet`
+    : formatRoomDescription(activeRoom.description);
   const roomsList = chat.rooms.length > 0 ? chat.rooms : [activeRoom];
+  const groupRooms = useMemo(
+    () => roomsList.filter((r) => r.roomType !== "Direct"),
+    [roomsList],
+  );
+  const directRooms = useMemo(
+    () => roomsList.filter((r) => r.roomType === "Direct"),
+    [roomsList],
+  );
+
+  const handleOpenDirectChat = useCallback(
+    async (targetUserId: string) => {
+      if (openingUserId) return;
+      if (user?.id === targetUserId) {
+        showGlobalToast({
+          severity: "warn",
+          summary: "Özel Sohbet",
+          detail: "Kendinize özel mesaj gönderemezsiniz.",
+          life: 3000,
+        });
+        return;
+      }
+
+      setOpeningUserId(targetUserId);
+      try {
+        const room = await chat.openDirectChat(targetUserId);
+        chat.notifyStopTyping(activeRoomKey);
+        setActiveRoomKey(room.roomKey);
+        setActiveView("chat");
+        setSidebarTab("rooms");
+        setInputError(null);
+        setHasNewBelow(false);
+        setEmojiOpen(false);
+        setMessageSearch("");
+        setSearchState(EMPTY_SEARCH);
+        isAtBottomRef.current = true;
+        window.setTimeout(
+          () => document.getElementById("erp-chat-composer")?.focus(),
+          60,
+        );
+      } catch (error) {
+        showGlobalToast({
+          severity: "error",
+          summary: "Özel Sohbet Açılamadı",
+          detail: extractChatErrorMessage(error),
+          life: 4000,
+        });
+      } finally {
+        setOpeningUserId(null);
+      }
+    },
+    [openingUserId, user?.id, chat, activeRoomKey],
+  );
 
   const filteredPresence = useMemo(() => {
     const q = peopleSearch.trim().toLocaleLowerCase("tr-TR");
@@ -727,61 +803,124 @@ export function TeamChatWidget() {
             Çalışan bulunamadı.
           </div>
         ) : (
-          filteredPresence.map((person) => (
-            <div
-              key={person.userId}
-              className="flex items-center gap-3 rounded-xl px-2.5 py-2.5 transition-colors hover:bg-[#f5f6f6]"
-            >
-              <div className="relative shrink-0">
-                <Avatar
-                  label={getInitials(person.fullName || person.userName)}
-                  shape="circle"
-                  className={`h-10 w-10 text-xs font-semibold ${getAvatarColor(
-                    person.userId,
-                  )}`}
-                />
-                <span
-                  className={`absolute bottom-0 right-0 h-3 w-3 rounded-full border-2 border-white ${
-                    person.isOnline ? "bg-[#25d366]" : "bg-slate-300"
-                  }`}
-                />
-              </div>
-              <div className="min-w-0 flex-1">
-                <div className="flex items-center justify-between gap-2">
-                  <p className="m-0 truncate text-[13px] font-semibold text-[#111b21]">
-                    {person.fullName}
-                    {person.userId === user?.id ? (
-                      <span className="ml-1 text-[11px] font-normal text-[#667781]">
-                        (Siz)
+          filteredPresence.map((person) => {
+            const isSelf = person.userId === user?.id;
+            const isOpening = openingUserId === person.userId;
+
+            if (isSelf) {
+              return (
+                <div
+                  key={person.userId}
+                  className="flex items-center gap-3 rounded-xl px-2.5 py-2.5"
+                >
+                  <div className="relative shrink-0">
+                    <Avatar
+                      label={getInitials(person.fullName || person.userName)}
+                      shape="circle"
+                      className={`h-10 w-10 text-xs font-semibold ${getAvatarColor(
+                        person.userId,
+                      )}`}
+                    />
+                    <span
+                      className={`absolute bottom-0 right-0 h-3 w-3 rounded-full border-2 border-white ${
+                        person.isOnline ? "bg-[#25d366]" : "bg-slate-300"
+                      }`}
+                    />
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center justify-between gap-2">
+                      <p className="m-0 truncate text-[13px] font-semibold text-[#111b21]">
+                        {person.fullName}
+                        <span className="ml-1 text-[11px] font-normal text-[#667781]">
+                          (Siz)
+                        </span>
+                      </p>
+                      <span className="shrink-0 text-[10px] font-semibold text-[#00a884]">
+                        Çevrimiçi
+                      </span>
+                    </div>
+                    <div className="mt-0.5 flex flex-wrap items-center gap-1.5">
+                      {person.roles.slice(0, 2).map((role) => (
+                        <span
+                          key={role}
+                          className="rounded-md bg-[#f0f2f5] px-1.5 py-0.5 text-[10px] font-medium text-[#54656f]"
+                        >
+                          {formatRoleLabel(role)}
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+              );
+            }
+
+            return (
+              <button
+                key={person.userId}
+                type="button"
+                disabled={Boolean(openingUserId)}
+                onClick={() => void handleOpenDirectChat(person.userId)}
+                title={`${person.fullName} ile özel sohbet başlat`}
+                className="group flex w-full cursor-pointer items-center gap-3 rounded-xl border-0 bg-transparent px-2.5 py-2.5 text-left transition-colors hover:bg-[#f0f2f5] disabled:cursor-wait disabled:opacity-70"
+              >
+                <div className="relative shrink-0">
+                  <Avatar
+                    label={getInitials(person.fullName || person.userName)}
+                    shape="circle"
+                    className={`h-10 w-10 text-xs font-semibold ${getAvatarColor(
+                      person.userId,
+                    )}`}
+                  />
+                  <span
+                    className={`absolute bottom-0 right-0 h-3 w-3 rounded-full border-2 border-white ${
+                      person.isOnline ? "bg-[#25d366]" : "bg-slate-300"
+                    }`}
+                  />
+                </div>
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center justify-between gap-2">
+                    <p className="m-0 truncate text-[13px] font-semibold text-[#111b21]">
+                      {person.fullName}
+                    </p>
+                    <span
+                      className={`inline-flex shrink-0 items-center gap-1 text-[10px] font-semibold ${
+                        person.isOnline ? "text-[#00a884]" : "text-[#8696a0]"
+                      }`}
+                    >
+                      {isOpening ? (
+                        <i className="pi pi-spin pi-spinner text-[11px] text-[#00a884]" />
+                      ) : (
+                        <>
+                          <span className="group-hover:hidden">
+                            {person.isOnline ? "Çevrimiçi" : "Çevrimdışı"}
+                          </span>
+                          <span className="hidden items-center gap-1 text-[#008069] group-hover:inline-flex">
+                            <i className="pi pi-comment text-[10px]" />
+                            Mesaj
+                          </span>
+                        </>
+                      )}
+                    </span>
+                  </div>
+                  <div className="mt-0.5 flex flex-wrap items-center gap-1.5">
+                    {person.roles.slice(0, 2).map((role) => (
+                      <span
+                        key={role}
+                        className="rounded-md bg-[#f0f2f5] px-1.5 py-0.5 text-[10px] font-medium text-[#54656f]"
+                      >
+                        {formatRoleLabel(role)}
+                      </span>
+                    ))}
+                    {!person.isOnline ? (
+                      <span className="text-[10px] text-[#8696a0]">
+                        {formatLastSeen(person.lastSeenAtUtc)}
                       </span>
                     ) : null}
-                  </p>
-                  <span
-                    className={`shrink-0 text-[10px] font-semibold ${
-                      person.isOnline ? "text-[#00a884]" : "text-[#8696a0]"
-                    }`}
-                  >
-                    {person.isOnline ? "Çevrimiçi" : "Çevrimdışı"}
-                  </span>
+                  </div>
                 </div>
-                <div className="mt-0.5 flex flex-wrap items-center gap-1.5">
-                  {person.roles.slice(0, 2).map((role) => (
-                    <span
-                      key={role}
-                      className="rounded-md bg-[#f0f2f5] px-1.5 py-0.5 text-[10px] font-medium text-[#54656f]"
-                    >
-                      {formatRoleLabel(role)}
-                    </span>
-                  ))}
-                  {!person.isOnline ? (
-                    <span className="text-[10px] text-[#8696a0]">
-                      {formatLastSeen(person.lastSeenAtUtc)}
-                    </span>
-                  ) : null}
-                </div>
-              </div>
-            </div>
-          ))
+              </button>
+            );
+          })
         )}
       </div>
     </div>
@@ -1019,7 +1158,7 @@ export function TeamChatWidget() {
                       grouped ? "mt-1" : "mt-2.5"
                     } ${isOwn ? "justify-end" : "justify-start"}`}
                   >
-                    {!isOwn ? (
+                    {!isOwn && !isDirectRoom ? (
                       grouped ? (
                         <span className="w-7 shrink-0" aria-hidden="true" />
                       ) : (
@@ -1077,7 +1216,7 @@ export function TeamChatWidget() {
                             : "rounded-tl-sm bg-white text-[#111b21]"
                       }`}
                     >
-                      {!isOwn && !grouped ? (
+                      {!isOwn && !grouped && !isDirectRoom ? (
                         <div className="mb-0.5 flex flex-wrap items-center gap-1.5">
                           <span
                             className={`text-[11.5px] font-semibold ${getSenderNameColor(
@@ -1236,7 +1375,11 @@ export function TeamChatWidget() {
                 void handleSend();
               }
             }}
-            placeholder="Bir mesaj yazın..."
+            placeholder={
+              isDirectRoom
+                ? `${activeRoomName} kişisine mesaj yazın...`
+                : "Bir mesaj yazın..."
+            }
             aria-label="Sohbet mesajı"
             className="max-h-30 min-h-[42px] flex-1 resize-none rounded-3xl border-0 bg-white px-4 py-2.5 text-[13px] leading-relaxed text-[#111b21] shadow-xs outline-none placeholder:text-[#8696a0] focus:ring-2 focus:ring-[#00a884]/35"
           />
@@ -1391,23 +1534,41 @@ export function TeamChatWidget() {
           {/* WhatsApp Teal Başlık */}
           <div className="flex shrink-0 items-center justify-between gap-3 bg-gradient-to-r from-[#075e54] to-[#0f766e] px-4 py-3 text-white">
             <div className="flex min-w-0 items-center gap-3">
-              <span className="relative flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-white/15 text-white ring-2 ring-white/20">
-                <i
-                  className={
-                    !expanded && activeView === "people"
-                      ? "pi pi-users text-base"
-                      : activeRoom.roomType === "RoleBased"
-                        ? "pi pi-lock text-base"
-                        : "pi pi-comments text-base"
-                  }
-                />
-                <span
-                  title={getConnectionLabel(chat.connectionState)}
-                  className={`absolute bottom-0 right-0 h-2.5 w-2.5 rounded-full border-2 border-[#075e54] ${getConnectionDotClass(
-                    chat.connectionState,
-                  )}`}
-                />
-              </span>
+              {(expanded || activeView === "chat") && isDirectRoom ? (
+                <div className="relative shrink-0">
+                  <Avatar
+                    label={getInitials(directPeerName)}
+                    shape="circle"
+                    className={`h-10 w-10 text-xs font-semibold ring-2 ring-white/25 ${getAvatarColor(
+                      activeRoom.peerUserId ?? activeRoom.roomKey,
+                    )}`}
+                  />
+                  <span
+                    title={directPeerOnline ? "Çevrimiçi" : "Çevrimdışı"}
+                    className={`absolute bottom-0 right-0 h-2.5 w-2.5 rounded-full border-2 border-[#075e54] ${
+                      directPeerOnline ? "bg-[#25d366]" : "bg-slate-300"
+                    }`}
+                  />
+                </div>
+              ) : (
+                <span className="relative flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-white/15 text-white ring-2 ring-white/20">
+                  <i
+                    className={
+                      !expanded && activeView === "people"
+                        ? "pi pi-users text-base"
+                        : activeRoom.roomType === "RoleBased"
+                          ? "pi pi-lock text-base"
+                          : "pi pi-comments text-base"
+                    }
+                  />
+                  <span
+                    title={getConnectionLabel(chat.connectionState)}
+                    className={`absolute bottom-0 right-0 h-2.5 w-2.5 rounded-full border-2 border-[#075e54] ${getConnectionDotClass(
+                      chat.connectionState,
+                    )}`}
+                  />
+                </span>
+              )}
               <div className="min-w-0">
                 <div className="flex flex-wrap items-center gap-2">
                   <h2 className="m-0 truncate text-[15px] font-semibold text-white">
@@ -1415,8 +1576,12 @@ export function TeamChatWidget() {
                       ? "Ekip Kişileri"
                       : activeRoomName}
                   </h2>
-                  {activeRoom.requiredRole &&
-                  (expanded || activeView === "chat") ? (
+                  {isDirectRoom && (expanded || activeView === "chat") ? (
+                    <span className="shrink-0 rounded-full bg-white/20 px-2 py-0.5 text-[10px] font-semibold text-white">
+                      Özel Sohbet
+                    </span>
+                  ) : activeRoom.requiredRole &&
+                    (expanded || activeView === "chat") ? (
                     <span className="shrink-0 rounded-full bg-white/20 px-2 py-0.5 text-[10px] font-semibold text-white">
                       {formatRoleLabel(activeRoom.requiredRole)}
                     </span>
@@ -1424,9 +1589,11 @@ export function TeamChatWidget() {
                 </div>
                 <p className="m-0 mt-0.5 truncate text-[11px] text-emerald-100/90">
                   {expanded || activeView === "chat"
-                    ? `${chat.onlineCount} çevrimiçi · ${getConnectionLabel(
-                        chat.connectionState,
-                      )}${activeRoomDesc ? ` · ${activeRoomDesc}` : ""}`
+                    ? isDirectRoom
+                      ? activeRoomDesc
+                      : `${chat.onlineCount} çevrimiçi · ${getConnectionLabel(
+                          chat.connectionState,
+                        )}${activeRoomDesc ? ` · ${activeRoomDesc}` : ""}`
                     : `${chat.onlineCount} çevrimiçi · ${chat.totalUsersCount} çalışan`}
                 </p>
               </div>
@@ -1484,6 +1651,7 @@ export function TeamChatWidget() {
 
               {canModerateChat &&
               (expanded || activeView === "chat") &&
+              !isDirectRoom &&
               !activeRoom.isSystemDefault &&
               activeRoom.roomKey !== CHAT_GENERAL_ROOM_KEY ? (
                 <button
@@ -1591,70 +1759,156 @@ export function TeamChatWidget() {
                 </div>
 
                 {sidebarTab === "rooms" ? (
-                  <div className="flex-1 divide-y divide-[#f0f2f5] overflow-y-auto">
-                    {roomsList.map((room) => {
-                      const isSelected = room.roomKey === activeRoomKey;
-                      const unread = chat.unreadByRoom[room.roomKey] ?? 0;
-                      const displayName = formatRoomDisplayName(room.name);
-                      return (
-                        <button
-                          key={room.roomKey}
-                          type="button"
-                          onClick={() => handleRoomSwitch(room.roomKey)}
-                          className={`flex w-full cursor-pointer items-center gap-3 border-0 px-3 py-3 text-left transition-colors ${
-                            isSelected ? "bg-[#f0f2f5]" : "bg-white hover:bg-[#f5f6f6]"
-                          }`}
-                        >
-                          <span
-                            className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-sm ${
-                              room.roomType === "General"
-                                ? "bg-[#d9fdd3] text-[#008069]"
-                                : "bg-[#e7f3ff] text-[#027eb5]"
+                  <div className="flex-1 overflow-y-auto">
+                    <div className="divide-y divide-[#f0f2f5]">
+                      {groupRooms.map((room) => {
+                        const isSelected = room.roomKey === activeRoomKey;
+                        const unread = chat.unreadByRoom[room.roomKey] ?? 0;
+                        const displayName = formatRoomDisplayName(room.name);
+                        return (
+                          <button
+                            key={room.roomKey}
+                            type="button"
+                            onClick={() => handleRoomSwitch(room.roomKey)}
+                            className={`flex w-full cursor-pointer items-center gap-3 border-0 px-3 py-3 text-left transition-colors ${
+                              isSelected
+                                ? "bg-[#f0f2f5]"
+                                : "bg-white hover:bg-[#f5f6f6]"
                             }`}
                           >
-                            <i
-                              className={
-                                room.roomType === "RoleBased"
-                                  ? "pi pi-lock"
-                                  : "pi pi-comments"
-                              }
-                            />
-                          </span>
+                            <span
+                              className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-sm ${
+                                room.roomType === "General"
+                                  ? "bg-[#d9fdd3] text-[#008069]"
+                                  : "bg-[#e7f3ff] text-[#027eb5]"
+                              }`}
+                            >
+                              <i
+                                className={
+                                  room.roomType === "RoleBased"
+                                    ? "pi pi-lock"
+                                    : "pi pi-comments"
+                                }
+                              />
+                            </span>
 
-                          <div className="min-w-0 flex-1">
-                            <div className="flex items-center justify-between gap-2">
-                              <span className="truncate text-[13px] font-semibold text-[#111b21]">
-                                {displayName}
-                              </span>
-                              {room.lastMessageAtUtc ? (
-                                <span
-                                  className={`shrink-0 text-[10px] tabular-nums ${
-                                    unread > 0 && !isSelected
-                                      ? "font-semibold text-[#00a884]"
-                                      : "text-[#8696a0]"
-                                  }`}
-                                >
-                                  {formatTime(room.lastMessageAtUtc)}
+                            <div className="min-w-0 flex-1">
+                              <div className="flex items-center justify-between gap-2">
+                                <span className="truncate text-[13px] font-semibold text-[#111b21]">
+                                  {displayName}
                                 </span>
-                              ) : null}
-                            </div>
+                                {room.lastMessageAtUtc ? (
+                                  <span
+                                    className={`shrink-0 text-[10px] tabular-nums ${
+                                      unread > 0 && !isSelected
+                                        ? "font-semibold text-[#00a884]"
+                                        : "text-[#8696a0]"
+                                    }`}
+                                  >
+                                    {formatTime(room.lastMessageAtUtc)}
+                                  </span>
+                                ) : null}
+                              </div>
 
-                            <div className="mt-0.5 flex items-center justify-between gap-2">
-                              <span className="truncate text-[11px] text-[#667781]">
-                                {room.requiredRole
-                                  ? formatRoleLabel(room.requiredRole)
-                                  : `${room.messageCount} mesaj`}
-                              </span>
-                              {unread > 0 && !isSelected ? (
-                                <span className="inline-flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-[#25d366] px-1.5 text-[10px] font-bold text-white tabular-nums">
-                                  {unread > 99 ? "99+" : unread}
+                              <div className="mt-0.5 flex items-center justify-between gap-2">
+                                <span className="truncate text-[11px] text-[#667781]">
+                                  {room.requiredRole
+                                    ? formatRoleLabel(room.requiredRole)
+                                    : `${room.messageCount} mesaj`}
                                 </span>
-                              ) : null}
+                                {unread > 0 && !isSelected ? (
+                                  <span className="inline-flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-[#25d366] px-1.5 text-[10px] font-bold text-white tabular-nums">
+                                    {unread > 99 ? "99+" : unread}
+                                  </span>
+                                ) : null}
+                              </div>
                             </div>
-                          </div>
-                        </button>
-                      );
-                    })}
+                          </button>
+                        );
+                      })}
+                    </div>
+
+                    {directRooms.length > 0 ? (
+                      <div className="border-t border-[#e9edef]">
+                        <p className="m-0 bg-[#f8f9fa] px-3 py-1.5 text-[10px] font-semibold uppercase tracking-wide text-[#667781]">
+                          Özel Sohbetler ({directRooms.length})
+                        </p>
+                        <div className="divide-y divide-[#f0f2f5]">
+                          {directRooms.map((room) => {
+                            const isSelected = room.roomKey === activeRoomKey;
+                            const unread = chat.unreadByRoom[room.roomKey] ?? 0;
+                            const peer = room.peerUserId
+                              ? chat.presenceUsers.find(
+                                  (u) => u.userId === room.peerUserId,
+                                )
+                              : null;
+                            const isOnline =
+                              peer?.isOnline ?? Boolean(room.peerIsOnline);
+                            const peerName =
+                              room.peerFullName || peer?.fullName || room.name;
+
+                            return (
+                              <button
+                                key={room.roomKey}
+                                type="button"
+                                onClick={() => handleRoomSwitch(room.roomKey)}
+                                className={`flex w-full cursor-pointer items-center gap-3 border-0 px-3 py-2.5 text-left transition-colors ${
+                                  isSelected
+                                    ? "bg-[#f0f2f5]"
+                                    : "bg-white hover:bg-[#f5f6f6]"
+                                }`}
+                              >
+                                <div className="relative shrink-0">
+                                  <Avatar
+                                    label={getInitials(peerName)}
+                                    shape="circle"
+                                    className={`h-10 w-10 text-xs font-semibold ${getAvatarColor(
+                                      room.peerUserId ?? room.roomKey,
+                                    )}`}
+                                  />
+                                  <span
+                                    className={`absolute bottom-0 right-0 h-2.5 w-2.5 rounded-full border-2 border-white ${
+                                      isOnline
+                                        ? "bg-[#25d366]"
+                                        : "bg-slate-300"
+                                    }`}
+                                  />
+                                </div>
+
+                                <div className="min-w-0 flex-1">
+                                  <div className="flex items-center justify-between gap-2">
+                                    <span className="truncate text-[13px] font-semibold text-[#111b21]">
+                                      {peerName}
+                                    </span>
+                                    {room.lastMessageAtUtc ? (
+                                      <span
+                                        className={`shrink-0 text-[10px] tabular-nums ${
+                                          unread > 0 && !isSelected
+                                            ? "font-semibold text-[#00a884]"
+                                            : "text-[#8696a0]"
+                                        }`}
+                                      >
+                                        {formatTime(room.lastMessageAtUtc)}
+                                      </span>
+                                    ) : null}
+                                  </div>
+                                  <div className="mt-0.5 flex items-center justify-between gap-2">
+                                    <span className="truncate text-[11px] text-[#667781]">
+                                      {isOnline ? "Çevrimiçi" : "Özel sohbet"}
+                                    </span>
+                                    {unread > 0 && !isSelected ? (
+                                      <span className="inline-flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-[#25d366] px-1.5 text-[10px] font-bold text-white tabular-nums">
+                                        {unread > 99 ? "99+" : unread}
+                                      </span>
+                                    ) : null}
+                                  </div>
+                                </div>
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    ) : null}
                   </div>
                 ) : (
                   renderPeopleDirectory()
@@ -1671,6 +1925,15 @@ export function TeamChatWidget() {
                   const isSelected =
                     activeView === "chat" && room.roomKey === activeRoomKey;
                   const unread = chat.unreadByRoom[room.roomKey] ?? 0;
+                  const isDm = room.roomType === "Direct";
+                  const peer = isDm && room.peerUserId
+                    ? chat.presenceUsers.find((u) => u.userId === room.peerUserId)
+                    : null;
+                  const peerOnline =
+                    peer?.isOnline ?? Boolean(room.peerIsOnline);
+                  const pillLabel = isDm
+                    ? room.peerFullName || peer?.fullName || room.name
+                    : formatRoomDisplayName(room.name);
                   return (
                     <button
                       key={room.roomKey}
@@ -1682,11 +1945,23 @@ export function TeamChatWidget() {
                           : "bg-white text-[#54656f] hover:bg-[#e7f8ee] hover:text-[#008069]"
                       }`}
                     >
-                      {room.roomType === "RoleBased" ? (
+                      {isDm ? (
+                        <span
+                          className={`h-2 w-2 rounded-full ${
+                            peerOnline
+                              ? isSelected
+                                ? "bg-white"
+                                : "bg-[#25d366]"
+                              : isSelected
+                                ? "bg-emerald-200/70"
+                                : "bg-slate-300"
+                          }`}
+                        />
+                      ) : room.roomType === "RoleBased" ? (
                         <i className="pi pi-lock text-[10px]" />
                       ) : null}
                       <span className="max-w-[135px] truncate">
-                        {formatRoomDisplayName(room.name)}
+                        {pillLabel}
                       </span>
                       {unread > 0 && !isSelected ? (
                         <span className="inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-[#25d366] px-1 text-[9px] font-bold text-white tabular-nums">

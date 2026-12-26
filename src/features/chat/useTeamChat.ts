@@ -10,8 +10,10 @@ import {
   getChatPresence,
   getChatRoomMessages,
   getChatRooms,
+  openDirectChatRest,
   resolveChatHubUrl,
   sendChatMessageRest,
+  sendDirectMessageRest,
 } from "@/features/chat/api";
 import { registerBeforeLogoutHook } from "@/lib/authLifecycle";
 import {
@@ -75,6 +77,20 @@ const TYPING_TTL_MS = 6_000;
 
 function sortRooms(rooms: ChatRoomDto[]): ChatRoomDto[] {
   return [...rooms].sort((a, b) => {
+    const aDirect = a.roomType === "Direct";
+    const bDirect = b.roomType === "Direct";
+    if (aDirect !== bDirect) return aDirect ? 1 : -1;
+
+    if (aDirect && bDirect) {
+      const aTime = a.lastMessageAtUtc ? Date.parse(a.lastMessageAtUtc) : 0;
+      const bTime = b.lastMessageAtUtc ? Date.parse(b.lastMessageAtUtc) : 0;
+      if (aTime !== bTime) return bTime - aTime;
+      return (a.peerFullName || a.name).localeCompare(
+        b.peerFullName || b.name,
+        "tr-TR",
+      );
+    }
+
     if (a.roomKey === CHAT_GENERAL_ROOM_KEY) return -1;
     if (b.roomKey === CHAT_GENERAL_ROOM_KEY) return 1;
     if (a.isSystemDefault !== b.isSystemDefault) {
@@ -459,7 +475,10 @@ export function useTeamChat({
           const item: ChatNotificationItem = {
             id: message.id,
             roomKey: message.roomKey,
-            roomName: matchedRoom?.name ?? "Genel Sohbet",
+            roomName:
+              matchedRoom?.roomType === "Direct"
+                ? "Özel Mesaj"
+                : matchedRoom?.name ?? "Genel Sohbet",
             senderKey: message.senderUserId ?? message.senderUserName,
             senderFullName: message.senderFullName,
             senderRole: message.senderRoles[0] ?? null,
@@ -504,6 +523,13 @@ export function useTeamChat({
             : prev.map((u, i) => (i === idx ? presence : u));
         return sortPresenceUsers(next);
       });
+      setRooms((prev) =>
+        prev.map((room) =>
+          room.roomType === "Direct" && room.peerUserId === presence.userId
+            ? { ...room, peerIsOnline: presence.isOnline }
+            : room,
+        ),
+      );
     };
 
     const handleTypingChanged = (typing: TypingStatusDto) => {
@@ -547,6 +573,18 @@ export function useTeamChat({
       void clientRef.current?.joinRoom(room.roomKey).catch(() => undefined);
     };
 
+    const handleDirectRoomOpened = (room: ChatRoomDto) => {
+      if (disposed) return;
+      setRooms((prev) => {
+        const idx = prev.findIndex((r) => r.roomKey === room.roomKey);
+        if (idx === -1) {
+          return sortRooms([...prev, room]);
+        }
+        const next = prev.map((r, i) => (i === idx ? { ...r, ...room } : r));
+        return sortRooms(next);
+      });
+    };
+
     const startChat = async () => {
       await refreshRoomsAndPresence();
       if (disposed) return;
@@ -563,6 +601,7 @@ export function useTeamChat({
           onPresenceChanged: handlePresenceChanged,
           onTypingChanged: handleTypingChanged,
           onRoomCreated: handleRoomCreated,
+          onDirectRoomOpened: handleDirectRoomOpened,
           onConnectionStateChange: (state) => {
             if (!disposed) setConnectionState(state);
           },
@@ -734,10 +773,13 @@ export function useTeamChat({
       setSendingRoomKey(roomKey);
       try {
         const client = clientRef.current;
+        const targetRoom = roomsRef.current.find((r) => r.roomKey === roomKey);
         const sent =
           client && client.isConnected
             ? await client.sendMessage(roomKey, content)
-            : await sendChatMessageRest(roomKey, { content });
+            : targetRoom?.roomType === "Direct" && targetRoom.peerUserId
+              ? await sendDirectMessageRest(targetRoom.peerUserId, { content })
+              : await sendChatMessageRest(roomKey, { content });
 
         upsertMessageLocal(sent);
         setLastIncomingTick({
@@ -751,6 +793,32 @@ export function useTeamChat({
       }
     },
     [upsertMessageLocal],
+  );
+
+  const openDirectChat = useCallback(
+    async (targetUserId: string): Promise<ChatRoomDto> => {
+      if (userRef.current?.id === targetUserId) {
+        throw new Error("Kendinize özel mesaj gönderemezsiniz.");
+      }
+
+      const client = clientRef.current;
+      const room =
+        client && client.isConnected
+          ? await client.openDirectChat(targetUserId)
+          : await openDirectChatRest(targetUserId);
+
+      setRooms((prev) => {
+        const idx = prev.findIndex((r) => r.roomKey === room.roomKey);
+        if (idx === -1) {
+          return sortRooms([...prev, room]);
+        }
+        const next = prev.map((r, i) => (i === idx ? { ...r, ...room } : r));
+        return sortRooms(next);
+      });
+
+      return room;
+    },
+    [],
   );
 
   const deleteMessage = useCallback(
@@ -866,6 +934,7 @@ export function useTeamChat({
     loadOlderMessages,
     retryLoadRoom,
     sendMessage,
+    openDirectChat,
     deleteMessage,
     notifyTyping,
     notifyStopTyping,

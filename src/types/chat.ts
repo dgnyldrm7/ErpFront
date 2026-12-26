@@ -12,7 +12,7 @@ export interface ApiProblemDetails {
 }
 
 // --- Chat Enum & Sabitler ---
-export type ChatRoomType = "General" | "RoleBased";
+export type ChatRoomType = "General" | "RoleBased" | "Direct";
 export type ChatMessageType = "User" | "System";
 export type SystemRole =
   | "Admin"
@@ -34,6 +34,11 @@ export interface ChatRoomDto {
   isSystemDefault: boolean;
   messageCount: number;
   lastMessageAtUtc: string | null;
+  // Yalnızca roomType === "Direct" için dolu gelir:
+  peerUserId?: string | null;
+  peerUserName?: string | null;
+  peerFullName?: string | null;
+  peerIsOnline?: boolean | null;
 }
 
 export interface ChatMessageDto {
