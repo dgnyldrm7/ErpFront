@@ -190,6 +190,10 @@ export function localizeErrorMessage(
     return "Gönderilen bilgilerde doğrulama hataları bulunuyor.";
   }
 
+  if (lower.includes("websocket closed") || lower.includes("status code: 1006")) {
+    return "Canlı bağlantı kesildi, yeniden bağlanılıyor.";
+  }
+
   // SignalR negotiation & connection errors
   if (
     lower.includes("failed to complete negotiation") ||
