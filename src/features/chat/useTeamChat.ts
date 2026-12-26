@@ -49,6 +49,17 @@ export interface TypingEntry {
   expiresAt: number;
 }
 
+export interface ChatNotificationItem {
+  id: string;
+  roomKey: string;
+  roomName: string;
+  senderKey: string;
+  senderFullName: string;
+  senderRole: string | null;
+  content: string;
+  sentAtUtc: string;
+}
+
 const EMPTY_BUCKET: RoomMessageBucket = {
   items: [],
   pageNumber: 0,
@@ -161,6 +172,9 @@ export function useTeamChat({
     Record<string, TypingEntry[]>
   >({});
   const [unreadByRoom, setUnreadByRoom] = useState<Record<string, number>>({});
+  const [notifications, setNotifications] = useState<ChatNotificationItem[]>(
+    [],
+  );
   const [sendingRoomKey, setSendingRoomKey] = useState<string | null>(null);
   const [lastIncomingTick, setLastIncomingTick] = useState<{
     roomKey: string;
@@ -172,9 +186,11 @@ export function useTeamChat({
   const isOpenRef = useRef(isOpen);
   const activeViewRef = useRef(activeView);
   const activeRoomKeyRef = useRef(activeRoomKey);
+  const roomsRef = useRef(rooms);
   const userRef = useRef(user);
   const isAdminRef = useRef(isAdmin);
   const onFallbackRoomRef = useRef(onFallbackRoom);
+  const notifTimersRef = useRef<Map<string, number>>(new Map());
 
   useEffect(() => {
     isOpenRef.current = isOpen;
@@ -189,6 +205,10 @@ export function useTeamChat({
   }, [activeRoomKey]);
 
   useEffect(() => {
+    roomsRef.current = rooms;
+  }, [rooms]);
+
+  useEffect(() => {
     userRef.current = user;
     isAdminRef.current = isAdmin;
   }, [user, isAdmin]);
@@ -196,6 +216,23 @@ export function useTeamChat({
   useEffect(() => {
     onFallbackRoomRef.current = onFallbackRoom;
   }, [onFallbackRoom]);
+
+  const dismissNotification = useCallback((id: string) => {
+    const timer = notifTimersRef.current.get(id);
+    if (timer !== undefined) {
+      window.clearTimeout(timer);
+      notifTimersRef.current.delete(id);
+    }
+    setNotifications((prev) => prev.filter((item) => item.id !== id));
+  }, []);
+
+  useEffect(() => {
+    const timers = notifTimersRef.current;
+    return () => {
+      timers.forEach((timer) => window.clearTimeout(timer));
+      timers.clear();
+    };
+  }, []);
 
   const upsertMessageLocal = useCallback((message: ChatMessageDto) => {
     setMessagesByRoom((prev) => {
@@ -408,7 +445,7 @@ export function useTeamChat({
         activeViewRef.current === "chat" &&
         activeRoomKeyRef.current === message.roomKey;
 
-      // Only user messages from others increment unread count and show optional toast
+      // Only user messages from others increment unread count and show minimalist notification
       if (message.messageType === "User" && !isOwn && !isViewingThisRoom) {
         setUnreadByRoom((prev) => ({
           ...prev,
@@ -416,16 +453,35 @@ export function useTeamChat({
         }));
 
         if (wasNew || !isOpenRef.current) {
-          const preview =
-            message.content.length > 72
-              ? `${message.content.slice(0, 72)}...`
-              : message.content;
-          showGlobalToast({
-            severity: "info",
-            summary: message.senderFullName,
-            detail: preview,
-            life: 3200,
+          const matchedRoom = roomsRef.current.find(
+            (r) => r.roomKey === message.roomKey,
+          );
+          const item: ChatNotificationItem = {
+            id: message.id,
+            roomKey: message.roomKey,
+            roomName: matchedRoom?.name ?? "Genel Sohbet",
+            senderKey: message.senderUserId ?? message.senderUserName,
+            senderFullName: message.senderFullName,
+            senderRole: message.senderRoles[0] ?? null,
+            content: message.content,
+            sentAtUtc: message.sentAtUtc,
+          };
+
+          setNotifications((prev) => {
+            if (prev.some((n) => n.id === item.id)) return prev;
+            const next = [...prev, item];
+            return next.length > 3 ? next.slice(next.length - 3) : next;
           });
+
+          const existingTimer = notifTimersRef.current.get(item.id);
+          if (existingTimer !== undefined) {
+            window.clearTimeout(existingTimer);
+          }
+          const timer = window.setTimeout(() => {
+            notifTimersRef.current.delete(item.id);
+            setNotifications((prev) => prev.filter((n) => n.id !== item.id));
+          }, 4500);
+          notifTimersRef.current.set(item.id, timer);
         }
       }
     };
@@ -625,6 +681,19 @@ export function useTeamChat({
         delete next[activeRoomKey];
         return next;
       });
+      setNotifications((prev) => {
+        if (!prev.some((n) => n.roomKey === activeRoomKey)) return prev;
+        for (const n of prev) {
+          if (n.roomKey === activeRoomKey) {
+            const t = notifTimersRef.current.get(n.id);
+            if (t !== undefined) {
+              window.clearTimeout(t);
+              notifTimersRef.current.delete(n.id);
+            }
+          }
+        }
+        return prev.filter((n) => n.roomKey !== activeRoomKey);
+      });
       setMessagesByRoom((prev) => {
         const bucket = prev[activeRoomKey];
         if (!bucket || (!bucket.loaded && !bucket.loading)) {
@@ -790,6 +859,8 @@ export function useTeamChat({
     typingUsers: typingByRoom[activeRoomKey] ?? [],
     unreadByRoom,
     totalUnread,
+    notifications,
+    dismissNotification,
     sendingRoomKey,
     lastIncomingTick,
     loadOlderMessages,

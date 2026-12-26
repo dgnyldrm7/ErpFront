@@ -1282,7 +1282,102 @@ export function TeamChatWidget() {
   );
 
   return (
-    <div className="fixed bottom-5 right-5 z-50 flex flex-col items-end gap-3">
+    <>
+      {/* Sağ Üst Minimalist Mesaj Bildirimleri */}
+      {chat.notifications.length > 0 ? (
+        <div
+          aria-live="polite"
+          aria-label="Yeni sohbet mesajları"
+          className="pointer-events-none fixed right-4 top-4 z-[60] flex w-[calc(100vw-2rem)] max-w-[340px] flex-col gap-2"
+        >
+          {chat.notifications.map((notif) => (
+            <div
+              key={notif.id}
+              role="button"
+              tabIndex={0}
+              onClick={() => {
+                setOpen(true);
+                handleRoomSwitch(notif.roomKey);
+                chat.dismissNotification(notif.id);
+                window.setTimeout(
+                  () => document.getElementById("erp-chat-composer")?.focus(),
+                  60,
+                );
+              }}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" || e.key === " ") {
+                  e.preventDefault();
+                  setOpen(true);
+                  handleRoomSwitch(notif.roomKey);
+                  chat.dismissNotification(notif.id);
+                }
+              }}
+              className="erp-notif-in pointer-events-auto relative cursor-pointer overflow-hidden rounded-2xl border border-[#e2e8f0] bg-white/95 shadow-[0_10px_30px_-8px_rgba(15,23,42,0.18)] backdrop-blur-md transition-all hover:border-[#25d366]/60 hover:shadow-[0_14px_34px_-8px_rgba(15,23,42,0.22)]"
+            >
+              <div className="flex items-start gap-3 px-3.5 py-3">
+                <div className="relative mt-0.5 shrink-0">
+                  <Avatar
+                    label={getInitials(notif.senderFullName)}
+                    shape="circle"
+                    className={`h-9 w-9 text-xs font-semibold shadow-xs ${getAvatarColor(
+                      notif.senderKey,
+                    )}`}
+                  />
+                  <span
+                    aria-hidden="true"
+                    className="absolute bottom-0 right-0 h-2.5 w-2.5 rounded-full border-2 border-white bg-[#25d366]"
+                  />
+                </div>
+
+                <div className="min-w-0 flex-1 pr-4">
+                  <div className="flex items-center gap-1.5">
+                    <span className="truncate text-[13px] font-semibold text-[#111b21]">
+                      {notif.senderFullName}
+                    </span>
+                    <span className="shrink-0 rounded-full bg-[#e7f8ee] px-1.5 py-0.5 text-[10px] font-medium text-[#008069]">
+                      {formatRoomDisplayName(notif.roomName)}
+                    </span>
+                  </div>
+
+                  <p className="m-0 mt-0.5 line-clamp-2 text-xs leading-snug text-[#54656f]">
+                    {notif.content}
+                  </p>
+
+                  <div className="mt-1.5 flex items-center justify-between text-[10px] text-[#8696a0]">
+                    <span className="truncate">
+                      {notif.senderRole
+                        ? `${formatRoleLabel(notif.senderRole)} · Yanıtlamak için tıkla`
+                        : "Yanıtlamak için tıkla"}
+                    </span>
+                    <span className="ml-2 shrink-0 tabular-nums">
+                      {formatTime(notif.sentAtUtc)}
+                    </span>
+                  </div>
+                </div>
+              </div>
+
+              <button
+                type="button"
+                aria-label="Bildirimi kapat"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  chat.dismissNotification(notif.id);
+                }}
+                className="absolute right-2 top-2 flex h-6 w-6 cursor-pointer items-center justify-center rounded-full border-0 bg-transparent text-[#8696a0] transition-colors hover:bg-[#f0f2f5] hover:text-[#111b21]"
+              >
+                <i className="pi pi-times text-[10px]" />
+              </button>
+
+              <div
+                aria-hidden="true"
+                className="erp-notif-progress h-[2px] w-full bg-[#25d366]"
+              />
+            </div>
+          ))}
+        </div>
+      ) : null}
+
+      <div className="fixed bottom-5 right-5 z-50 flex flex-col items-end gap-3">
       {open ? (
         <section
           role="dialog"
@@ -1692,5 +1787,6 @@ export function TeamChatWidget() {
         />
       ) : null}
     </div>
+    </>
   );
 }
