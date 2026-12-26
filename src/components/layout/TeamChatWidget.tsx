@@ -234,7 +234,10 @@ export function TeamChatWidget() {
   const [hasNewBelow, setHasNewBelow] = useState(false);
   const [copiedMsgId, setCopiedMsgId] = useState<string | null>(null);
   const [emojiOpen, setEmojiOpen] = useState(false);
-  const [openingUserId, setOpeningUserId] = useState<string | null>(null);
+  const [openingTarget, setOpeningTarget] = useState<{
+    userId: string;
+    fullName: string;
+  } | null>(null);
   const [expandedSystemGroups, setExpandedSystemGroups] = useState<
     Record<string, boolean>
   >({});
@@ -305,7 +308,10 @@ export function TeamChatWidget() {
       ? "Çevrimiçi · Özel Sohbet"
       : `${formatLastSeen(directPeer?.lastSeenAtUtc ?? null)} · Özel Sohbet`
     : formatRoomDescription(activeRoom.description);
-  const roomsList = chat.rooms.length > 0 ? chat.rooms : [activeRoom];
+  const roomsList = useMemo(
+    () => (chat.rooms.length > 0 ? chat.rooms : [activeRoom]),
+    [chat.rooms, activeRoom],
+  );
   const groupRooms = useMemo(
     () => roomsList.filter((r) => r.roomType !== "Direct"),
     [roomsList],
@@ -316,8 +322,8 @@ export function TeamChatWidget() {
   );
 
   const handleOpenDirectChat = useCallback(
-    async (targetUserId: string) => {
-      if (openingUserId) return;
+    async (targetUserId: string, fullName: string) => {
+      if (openingTarget) return;
       if (user?.id === targetUserId) {
         showGlobalToast({
           severity: "warn",
@@ -328,7 +334,7 @@ export function TeamChatWidget() {
         return;
       }
 
-      setOpeningUserId(targetUserId);
+      setOpeningTarget({ userId: targetUserId, fullName });
       try {
         const room = await chat.openDirectChat(targetUserId);
         chat.notifyStopTyping(activeRoomKey);
@@ -340,7 +346,6 @@ export function TeamChatWidget() {
         setEmojiOpen(false);
         setMessageSearch("");
         setSearchState(EMPTY_SEARCH);
-        isAtBottomRef.current = true;
         window.setTimeout(
           () => document.getElementById("erp-chat-composer")?.focus(),
           60,
@@ -353,10 +358,10 @@ export function TeamChatWidget() {
           life: 4000,
         });
       } finally {
-        setOpeningUserId(null);
+        setOpeningTarget(null);
       }
     },
-    [openingUserId, user?.id, chat, activeRoomKey],
+    [openingTarget, user?.id, chat, activeRoomKey],
   );
 
   const filteredPresence = useMemo(() => {
@@ -381,6 +386,10 @@ export function TeamChatWidget() {
   const displayedItems = isSearching
     ? searchState.items
     : chat.activeBucket.items;
+  const isConversationLoading = isSearching
+    ? searchState.loading
+    : chat.activeBucket.loading ||
+      (!chat.activeBucket.loaded && !chat.activeBucket.error);
 
   type DisplayEntry =
     | {
@@ -798,14 +807,26 @@ export function TeamChatWidget() {
       </div>
 
       <div className="flex-1 divide-y divide-[#f0f2f5] overflow-y-auto px-1.5 py-1">
-        {filteredPresence.length === 0 ? (
+        {!chat.roomsLoaded && chat.presenceUsers.length === 0 ? (
+          <div className="space-y-1 p-1.5" role="status" aria-busy="true">
+            {[1, 2, 3, 4, 5].map((i) => (
+              <div key={i} className="flex items-center gap-3 rounded-xl px-2 py-2.5">
+                <Skeleton shape="circle" size="2.5rem" />
+                <div className="flex-1 space-y-1.5">
+                  <Skeleton width="62%" height="0.85rem" borderRadius="6px" />
+                  <Skeleton width="42%" height="0.7rem" borderRadius="6px" />
+                </div>
+              </div>
+            ))}
+          </div>
+        ) : filteredPresence.length === 0 ? (
           <div className="py-12 text-center text-xs text-[#667781]">
             Çalışan bulunamadı.
           </div>
         ) : (
           filteredPresence.map((person) => {
             const isSelf = person.userId === user?.id;
-            const isOpening = openingUserId === person.userId;
+            const isOpening = openingTarget?.userId === person.userId;
 
             if (isSelf) {
               return (
@@ -858,8 +879,10 @@ export function TeamChatWidget() {
               <button
                 key={person.userId}
                 type="button"
-                disabled={Boolean(openingUserId)}
-                onClick={() => void handleOpenDirectChat(person.userId)}
+                disabled={Boolean(openingTarget)}
+                onClick={() =>
+                  void handleOpenDirectChat(person.userId, person.fullName)
+                }
                 title={`${person.fullName} ile özel sohbet başlat`}
                 className="group flex w-full cursor-pointer items-center gap-3 rounded-xl border-0 bg-transparent px-2.5 py-2.5 text-left transition-colors hover:bg-[#f0f2f5] disabled:cursor-wait disabled:opacity-70"
               >
@@ -977,6 +1000,19 @@ export function TeamChatWidget() {
         </div>
       ) : null}
 
+      {openingTarget ? (
+        <div
+          role="status"
+          aria-live="polite"
+          className="erp-fade-in pointer-events-none absolute left-1/2 top-3 z-20 inline-flex -translate-x-1/2 items-center gap-2 rounded-full border border-[#00a884]/25 bg-white/95 px-3.5 py-1.5 text-[11px] font-semibold text-[#008069] shadow-md backdrop-blur-xs"
+        >
+          <i className="pi pi-spin pi-spinner text-[11px] text-[#00a884]" />
+          <span className="max-w-[240px] truncate">
+            {openingTarget.fullName} ile sohbet açılıyor...
+          </span>
+        </div>
+      ) : null}
+
       <div
         ref={listRef}
         onScroll={handleMessageScroll}
@@ -992,7 +1028,7 @@ export function TeamChatWidget() {
             </div>
           ) : null}
 
-          {(isSearching ? searchState.loading : chat.activeBucket.loading) ? (
+          {isConversationLoading ? (
             <div className="space-y-3 py-2" role="status" aria-busy="true">
               <div className="flex items-start gap-2">
                 <Skeleton shape="circle" size="1.85rem" />
@@ -1161,6 +1197,35 @@ export function TeamChatWidget() {
                     {!isOwn && !isDirectRoom ? (
                       grouped ? (
                         <span className="w-7 shrink-0" aria-hidden="true" />
+                      ) : msg.senderUserId ? (
+                        <button
+                          type="button"
+                          disabled={Boolean(openingTarget)}
+                          onClick={() =>
+                            void handleOpenDirectChat(
+                              msg.senderUserId!,
+                              msg.senderFullName,
+                            )
+                          }
+                          title={`${msg.senderFullName} ile özel sohbet başlat`}
+                          aria-label={`${msg.senderFullName} ile özel sohbet başlat`}
+                          className="relative mb-0.5 shrink-0 cursor-pointer rounded-full border-0 bg-transparent p-0 transition-transform hover:scale-110 disabled:cursor-wait"
+                        >
+                          <Avatar
+                            label={getInitials(
+                              msg.senderFullName || msg.senderUserName,
+                            )}
+                            shape="circle"
+                            className={`h-7 w-7 text-[10px] font-semibold shadow-xs ${getAvatarColor(
+                              senderKey,
+                            )}`}
+                          />
+                          {openingTarget?.userId === msg.senderUserId ? (
+                            <span className="absolute inset-0 flex items-center justify-center rounded-full bg-white/80">
+                              <i className="pi pi-spin pi-spinner text-[10px] text-[#00a884]" />
+                            </span>
+                          ) : null}
+                        </button>
                       ) : (
                         <Avatar
                           label={getInitials(
@@ -1218,13 +1283,35 @@ export function TeamChatWidget() {
                     >
                       {!isOwn && !grouped && !isDirectRoom ? (
                         <div className="mb-0.5 flex flex-wrap items-center gap-1.5">
-                          <span
-                            className={`text-[11.5px] font-semibold ${getSenderNameColor(
-                              senderKey,
-                            )}`}
-                          >
-                            {msg.senderFullName}
-                          </span>
+                          {msg.senderUserId ? (
+                            <button
+                              type="button"
+                              disabled={Boolean(openingTarget)}
+                              onClick={() =>
+                                void handleOpenDirectChat(
+                                  msg.senderUserId!,
+                                  msg.senderFullName,
+                                )
+                              }
+                              title={`${msg.senderFullName} ile özel sohbet başlat`}
+                              className={`inline-flex cursor-pointer items-center gap-1 border-0 bg-transparent p-0 text-left text-[11.5px] font-semibold hover:underline disabled:cursor-wait ${getSenderNameColor(
+                                senderKey,
+                              )}`}
+                            >
+                              <span>{msg.senderFullName}</span>
+                              {openingTarget?.userId === msg.senderUserId ? (
+                                <i className="pi pi-spin pi-spinner text-[9px] text-[#00a884]" />
+                              ) : null}
+                            </button>
+                          ) : (
+                            <span
+                              className={`text-[11.5px] font-semibold ${getSenderNameColor(
+                                senderKey,
+                              )}`}
+                            >
+                              {msg.senderFullName}
+                            </span>
+                          )}
                           {msg.senderRoles[0] ? (
                             <span className="rounded bg-[#f0f2f5] px-1.5 py-0.5 text-[9.5px] font-medium text-[#54656f]">
                               {formatRoleLabel(msg.senderRoles[0])}
@@ -1532,7 +1619,7 @@ export function TeamChatWidget() {
           }`}
         >
           {/* WhatsApp Teal Başlık */}
-          <div className="flex shrink-0 items-center justify-between gap-3 bg-gradient-to-r from-[#075e54] to-[#0f766e] px-4 py-3 text-white">
+          <div className="relative flex shrink-0 items-center justify-between gap-3 bg-gradient-to-r from-[#075e54] to-[#0f766e] px-4 py-3 text-white">
             <div className="flex min-w-0 items-center gap-3">
               {(expanded || activeView === "chat") && isDirectRoom ? (
                 <div className="relative shrink-0">
@@ -1698,6 +1785,15 @@ export function TeamChatWidget() {
                 <i className="pi pi-minus text-xs" />
               </button>
             </div>
+
+            {openingTarget || isConversationLoading || chat.connectionState === "connecting" ? (
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-x-0 bottom-0 h-[2.5px] overflow-hidden bg-white/15"
+              >
+                <div className="erp-indeterminate-bar h-full rounded-full bg-[#25d366]" />
+              </div>
+            ) : null}
           </div>
 
           {/* Bağlantı Uyarı Şeridi (Saf Türkçe) */}
