@@ -8,9 +8,7 @@ import {
   useRef,
   useState,
 } from "react";
-import { Avatar } from "primereact/avatar";
 import { confirmDialog } from "primereact/confirmdialog";
-import { InputText } from "primereact/inputtext";
 import { Skeleton } from "primereact/skeleton";
 import { useNavigationProgress } from "@/components/layout/NavigationProgress";
 import { useAuth } from "@/features/auth/AuthContext";
@@ -18,7 +16,7 @@ import { getChatRoomMessages } from "@/features/chat/api";
 import { CreateRoomDialog } from "@/features/chat/CreateRoomDialog";
 import { useTeamChat, type TypingEntry } from "@/features/chat/useTeamChat";
 import { extractChatErrorMessage } from "@/lib/chatClient";
-import { BRAND_NAME, formatRoleLabel } from "@/lib/constants";
+import { formatRoleLabel } from "@/lib/constants";
 import { getInitials } from "@/lib/formatters";
 import { showGlobalToast } from "@/app/providers";
 import {
@@ -191,11 +189,32 @@ function isSameMessageGroup(
   );
 }
 
+function ChatAvatarCircle({
+  label,
+  sizeClass = "h-11 w-11 text-sm",
+  colorClass,
+  ringClass = "",
+}: {
+  label: string;
+  sizeClass?: string;
+  colorClass: string;
+  ringClass?: string;
+}) {
+  return (
+    <span
+      aria-hidden="true"
+      className={`inline-flex shrink-0 select-none items-center justify-center rounded-full font-semibold leading-none ${sizeClass} ${colorClass} ${ringClass}`}
+    >
+      {label}
+    </span>
+  );
+}
+
 function DoubleCheckIcon() {
   return (
     <svg
       viewBox="0 0 16 11"
-      width="14"
+      width="15"
       height="10"
       aria-hidden="true"
       className="shrink-0 fill-current text-[#53bdeb]"
@@ -220,14 +239,19 @@ const EMPTY_SEARCH: SearchState = {
 };
 
 export function TeamChatWidget() {
-  const { user, isAuthenticated, isBootstrapping, manifestError, canModerateChat } =
-    useAuth();
+  const {
+    user,
+    isAuthenticated,
+    isBootstrapping,
+    manifestError,
+    canModerateChat,
+  } = useAuth();
   const { currentPath } = useNavigationProgress();
 
   const [open, setOpen] = useState(false);
   const [expanded, setExpanded] = useState(false);
-  const [activeView, setActiveView] = useState<"chat" | "people">("chat");
-  const [sidebarTab, setSidebarTab] = useState<"rooms" | "people">("rooms");
+  const [panelScreen, setPanelScreen] = useState<"list" | "chat">("list");
+  const [directoryTab, setDirectoryTab] = useState<"rooms" | "people">("rooms");
   const [activeRoomKey, setActiveRoomKey] = useState<string>(
     CHAT_GENERAL_ROOM_KEY,
   );
@@ -259,14 +283,16 @@ export function TeamChatWidget() {
   const lastRoomRef = useRef<string>(activeRoomKey);
   const prevTickMessageIdRef = useRef<string | null>(null);
 
+  const isConversationVisible = open && (expanded || panelScreen === "chat");
+
   const handleFallbackRoom = useCallback((roomKey: string) => {
     setActiveRoomKey(roomKey);
-    setActiveView("chat");
+    setPanelScreen("chat");
   }, []);
 
   const chat = useTeamChat({
     isOpen: open,
-    activeView: expanded ? "chat" : activeView,
+    activeView: expanded || panelScreen === "chat" ? "chat" : "people",
     activeRoomKey,
     onFallbackRoom: handleFallbackRoom,
   });
@@ -307,11 +333,15 @@ export function TeamChatWidget() {
   const activeRoomName = isDirectRoom
     ? directPeerName
     : formatRoomDisplayName(activeRoom.name);
-  const activeRoomDesc = isDirectRoom
+  const activeRoomSubtitle = isDirectRoom
     ? directPeerOnline
       ? "Çevrimiçi · Özel Sohbet"
       : `${formatLastSeen(directPeer?.lastSeenAtUtc ?? null)} · Özel Sohbet`
-    : formatRoomDescription(activeRoom.description);
+    : `${chat.onlineCount} kişi çevrimiçi · ${
+        formatRoomDescription(activeRoom.description) ||
+        getConnectionLabel(chat.connectionState)
+      }`;
+
   const roomsList = useMemo(
     () => (chat.rooms.length > 0 ? chat.rooms : [activeRoom]),
     [chat.rooms, activeRoom],
@@ -343,16 +373,17 @@ export function TeamChatWidget() {
         const room = await chat.openDirectChat(targetUserId);
         chat.notifyStopTyping(activeRoomKey);
         setActiveRoomKey(room.roomKey);
-        setActiveView("chat");
-        setSidebarTab("rooms");
+        setPanelScreen("chat");
+        setDirectoryTab("rooms");
         setInputError(null);
         setHasNewBelow(false);
         setEmojiOpen(false);
+        setSearchOpen(false);
         setMessageSearch("");
         setSearchState(EMPTY_SEARCH);
         window.setTimeout(
           () => document.getElementById("erp-chat-composer")?.focus(),
-          60,
+          80,
         );
       } catch (error) {
         showGlobalToast({
@@ -515,7 +546,7 @@ export function TeamChatWidget() {
   // Eski mesajlar yüklendiğinde kaydırma konumunu koru; oda değişiminde alta in
   useEffect(() => {
     const el = listRef.current;
-    if (!el || !open || (!expanded && activeView !== "chat") || isSearching) {
+    if (!el || !isConversationVisible || isSearching) {
       return;
     }
 
@@ -541,9 +572,7 @@ export function TeamChatWidget() {
       return () => window.clearTimeout(timer);
     }
   }, [
-    open,
-    expanded,
-    activeView,
+    isConversationVisible,
     activeRoomKey,
     isSearching,
     chat.activeBucket.loaded,
@@ -557,12 +586,7 @@ export function TeamChatWidget() {
     if (!tick || tick.messageId === prevTickMessageIdRef.current) return;
     prevTickMessageIdRef.current = tick.messageId;
 
-    if (
-      !open ||
-      (!expanded && activeView !== "chat") ||
-      tick.roomKey !== activeRoomKey ||
-      isSearching
-    ) {
+    if (!isConversationVisible || tick.roomKey !== activeRoomKey || isSearching) {
       return;
     }
 
@@ -577,9 +601,7 @@ export function TeamChatWidget() {
     return () => window.clearTimeout(timer);
   }, [
     chat.lastIncomingTick,
-    open,
-    expanded,
-    activeView,
+    isConversationVisible,
     activeRoomKey,
     isSearching,
     scrollToBottom,
@@ -607,19 +629,29 @@ export function TeamChatWidget() {
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [open, createRoomOpen, searchOpen, emojiOpen]);
 
-  const handleRoomSwitch = (nextRoomKey: string) => {
-    if (nextRoomKey === activeRoomKey && (expanded || activeView === "chat")) {
-      return;
-    }
+  const handleCloseWidget = () => {
     chat.notifyStopTyping(activeRoomKey);
+    setEmojiOpen(false);
+    setSearchOpen(false);
+    setMessageSearch("");
+    setSearchState(EMPTY_SEARCH);
+    setOpen(false);
+  };
+
+  const handleRoomSwitch = (nextRoomKey: string) => {
+    if (nextRoomKey !== activeRoomKey) {
+      chat.notifyStopTyping(activeRoomKey);
+    }
     setActiveRoomKey(nextRoomKey);
-    setActiveView("chat");
+    setPanelScreen("chat");
     setInputError(null);
     setHasNewBelow(false);
     setEmojiOpen(false);
+    setSearchOpen(false);
     setMessageSearch("");
     setSearchState(EMPTY_SEARCH);
     isAtBottomRef.current = true;
+    window.setTimeout(() => scrollToBottom("auto"), 40);
   };
 
   const handleToggleSearch = () => {
@@ -630,7 +662,7 @@ export function TeamChatWidget() {
       return;
     }
     setSearchOpen(true);
-    setActiveView("chat");
+    setPanelScreen("chat");
     setEmojiOpen(false);
     window.setTimeout(() => searchInputRef.current?.focus(), 40);
   };
@@ -764,6 +796,7 @@ export function TeamChatWidget() {
         void chat
           .removeRoom(activeRoom.roomKey)
           .then(() => {
+            setPanelScreen("list");
             showGlobalToast({
               severity: "success",
               summary: "Oda Silindi",
@@ -795,37 +828,57 @@ export function TeamChatWidget() {
   const isSending = chat.sendingRoomKey === activeRoomKey;
   const charCount = draft.length;
   const isNearLimit = charCount > 3800;
+  const canDeleteActiveRoom =
+    canModerateChat &&
+    !isDirectRoom &&
+    !activeRoom.isSystemDefault &&
+    activeRoom.roomKey !== CHAT_GENERAL_ROOM_KEY;
 
   const renderPeopleDirectory = () => (
-    <div className="flex min-h-0 flex-1 flex-col bg-white">
-      <div className="border-b border-[#e9edef] bg-[#f0f2f5] p-2.5">
+    <div className="flex min-h-0 min-w-0 flex-1 flex-col bg-white">
+      <div className="shrink-0 border-b border-[#e9edef] bg-[#f8fafc] px-3 py-2.5">
         <div className="relative">
           <i className="pi pi-search pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-xs text-[#667781]" />
-          <InputText
+          <input
+            type="text"
             value={peopleSearch}
             onChange={(e) => setPeopleSearch(e.target.value)}
-            placeholder="Kişi veya departman ara..."
-            className="w-full rounded-xl border-0 bg-white pl-8 text-xs shadow-xs"
+            placeholder="Kişi veya görev ara..."
+            aria-label="Kişi veya görev ara"
+            className="w-full rounded-xl border border-slate-200 bg-white py-2 pl-9 pr-8 text-sm text-[#111b21] outline-none placeholder:text-[#8696a0] focus:border-[#00a884] focus:ring-2 focus:ring-[#00a884]/20"
           />
+          {peopleSearch ? (
+            <button
+              type="button"
+              aria-label="Aramayı temizle"
+              onClick={() => setPeopleSearch("")}
+              className="absolute right-2 top-1/2 flex h-6 w-6 -translate-y-1/2 cursor-pointer items-center justify-center rounded-full border-0 bg-transparent text-[#667781] hover:bg-slate-100 hover:text-[#111b21]"
+            >
+              <i className="pi pi-times text-xs" />
+            </button>
+          ) : null}
         </div>
       </div>
 
-      <div className="flex-1 divide-y divide-[#f0f2f5] overflow-y-auto px-1.5 py-1">
+      <div className="erp-chat-scroll flex-1 divide-y divide-[#f0f2f5] overflow-y-auto px-2 py-1.5">
         {!chat.roomsLoaded && chat.presenceUsers.length === 0 ? (
-          <div className="space-y-1 p-1.5" role="status" aria-busy="true">
+          <div className="space-y-1.5 p-1.5" role="status" aria-busy="true">
             {[1, 2, 3, 4, 5].map((i) => (
-              <div key={i} className="flex items-center gap-3 rounded-xl px-2 py-2.5">
-                <Skeleton shape="circle" size="2.5rem" />
-                <div className="flex-1 space-y-1.5">
-                  <Skeleton width="62%" height="0.85rem" borderRadius="6px" />
-                  <Skeleton width="42%" height="0.7rem" borderRadius="6px" />
+              <div
+                key={i}
+                className="flex items-center gap-3 rounded-xl px-2 py-2.5"
+              >
+                <Skeleton shape="circle" size="2.75rem" />
+                <div className="min-w-0 flex-1 space-y-2">
+                  <Skeleton width="62%" height="0.9rem" borderRadius="6px" />
+                  <Skeleton width="42%" height="0.75rem" borderRadius="6px" />
                 </div>
               </div>
             ))}
           </div>
         ) : filteredPresence.length === 0 ? (
-          <div className="py-12 text-center text-xs text-[#667781]">
-            Çalışan bulunamadı.
+          <div className="px-4 py-14 text-center text-sm text-[#667781]">
+            Aradığınız kişi bulunamadı.
           </div>
         ) : (
           filteredPresence.map((person) => {
@@ -836,15 +889,12 @@ export function TeamChatWidget() {
               return (
                 <div
                   key={person.userId}
-                  className="flex items-center gap-3 rounded-xl px-2.5 py-2.5"
+                  className="flex items-center gap-3 rounded-xl px-3 py-3"
                 >
                   <div className="relative shrink-0">
-                    <Avatar
+                    <ChatAvatarCircle
                       label={getInitials(person.fullName || person.userName)}
-                      shape="circle"
-                      className={`h-10 w-10 text-xs font-semibold ${getAvatarColor(
-                        person.userId,
-                      )}`}
+                      colorClass={getAvatarColor(person.userId)}
                     />
                     <span
                       className={`absolute bottom-0 right-0 h-3 w-3 rounded-full border-2 border-white ${
@@ -854,26 +904,21 @@ export function TeamChatWidget() {
                   </div>
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center justify-between gap-2">
-                      <p className="m-0 truncate text-[13px] font-semibold text-[#111b21]">
+                      <p className="m-0 truncate text-[14.5px] font-semibold text-[#111b21]">
                         {person.fullName}
-                        <span className="ml-1 text-[11px] font-normal text-[#667781]">
+                        <span className="ml-1.5 text-xs font-normal text-[#667781]">
                           (Siz)
                         </span>
                       </p>
-                      <span className="shrink-0 text-[10px] font-semibold text-[#00a884]">
+                      <span className="shrink-0 text-xs font-semibold text-[#00a884]">
                         Çevrimiçi
                       </span>
                     </div>
-                    <div className="mt-0.5 flex flex-wrap items-center gap-1.5">
-                      {person.roles.slice(0, 2).map((role) => (
-                        <span
-                          key={role}
-                          className="rounded-md bg-[#f0f2f5] px-1.5 py-0.5 text-[10px] font-medium text-[#54656f]"
-                        >
-                          {formatRoleLabel(role)}
-                        </span>
-                      ))}
-                    </div>
+                    <p className="m-0 mt-0.5 truncate text-xs text-[#667781]">
+                      {person.roles[0]
+                        ? formatRoleLabel(person.roles[0])
+                        : "Şirket Çalışanı"}
+                    </p>
                   </div>
                 </div>
               );
@@ -888,15 +933,12 @@ export function TeamChatWidget() {
                   void handleOpenDirectChat(person.userId, person.fullName)
                 }
                 title={`${person.fullName} ile özel sohbet başlat`}
-                className="group flex w-full cursor-pointer items-center gap-3 rounded-xl border-0 bg-transparent px-2.5 py-2.5 text-left transition-colors hover:bg-[#f0f2f5] disabled:cursor-wait disabled:opacity-70"
+                className="group flex w-full cursor-pointer items-center gap-3 rounded-xl border-0 bg-transparent px-3 py-3 text-left transition-colors hover:bg-[#f0f2f5] disabled:cursor-wait disabled:opacity-70"
               >
                 <div className="relative shrink-0">
-                  <Avatar
+                  <ChatAvatarCircle
                     label={getInitials(person.fullName || person.userName)}
-                    shape="circle"
-                    className={`h-10 w-10 text-xs font-semibold ${getAvatarColor(
-                      person.userId,
-                    )}`}
+                    colorClass={getAvatarColor(person.userId)}
                   />
                   <span
                     className={`absolute bottom-0 right-0 h-3 w-3 rounded-full border-2 border-white ${
@@ -906,44 +948,30 @@ export function TeamChatWidget() {
                 </div>
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center justify-between gap-2">
-                    <p className="m-0 truncate text-[13px] font-semibold text-[#111b21]">
+                    <p className="m-0 truncate text-[14.5px] font-semibold text-[#111b21]">
                       {person.fullName}
                     </p>
+                    {isOpening ? (
+                      <i className="pi pi-spin pi-spinner shrink-0 text-xs text-[#00a884]" />
+                    ) : (
+                      <span className="shrink-0 rounded-full bg-[#e7f8ee] px-2.5 py-0.5 text-[11px] font-semibold text-[#008069] transition-colors group-hover:bg-[#00a884] group-hover:text-white">
+                        Mesaj Yaz
+                      </span>
+                    )}
+                  </div>
+                  <p className="m-0 mt-0.5 truncate text-xs text-[#667781]">
+                    {person.roles[0] ? formatRoleLabel(person.roles[0]) : "Çalışan"}
+                    {" · "}
                     <span
-                      className={`inline-flex shrink-0 items-center gap-1 text-[10px] font-semibold ${
-                        person.isOnline ? "text-[#00a884]" : "text-[#8696a0]"
-                      }`}
+                      className={
+                        person.isOnline ? "font-medium text-[#00a884]" : ""
+                      }
                     >
-                      {isOpening ? (
-                        <i className="pi pi-spin pi-spinner text-[11px] text-[#00a884]" />
-                      ) : (
-                        <>
-                          <span className="group-hover:hidden">
-                            {person.isOnline ? "Çevrimiçi" : "Çevrimdışı"}
-                          </span>
-                          <span className="hidden items-center gap-1 text-[#008069] group-hover:inline-flex">
-                            <i className="pi pi-comment text-[10px]" />
-                            Mesaj
-                          </span>
-                        </>
-                      )}
+                      {person.isOnline
+                        ? "Çevrimiçi"
+                        : formatLastSeen(person.lastSeenAtUtc)}
                     </span>
-                  </div>
-                  <div className="mt-0.5 flex flex-wrap items-center gap-1.5">
-                    {person.roles.slice(0, 2).map((role) => (
-                      <span
-                        key={role}
-                        className="rounded-md bg-[#f0f2f5] px-1.5 py-0.5 text-[10px] font-medium text-[#54656f]"
-                      >
-                        {formatRoleLabel(role)}
-                      </span>
-                    ))}
-                    {!person.isOnline ? (
-                      <span className="text-[10px] text-[#8696a0]">
-                        {formatLastSeen(person.lastSeenAtUtc)}
-                      </span>
-                    ) : null}
-                  </div>
+                  </p>
                 </div>
               </button>
             );
@@ -953,15 +981,286 @@ export function TeamChatWidget() {
     </div>
   );
 
-  const renderConversationBody = () => (
-    <div className="erp-wa-canvas relative flex min-h-0 flex-1 flex-col">
+  const renderDirectory = () => (
+    <div className="flex min-h-0 min-w-0 flex-1 flex-col bg-white">
+      {/* Sade ve Büyük 2'li Sekme Çubuğu */}
+      <div className="grid shrink-0 grid-cols-2 border-b border-[#e9edef] bg-white">
+        <button
+          type="button"
+          onClick={() => setDirectoryTab("rooms")}
+          className={`relative flex cursor-pointer items-center justify-center gap-2 border-0 bg-transparent px-3 py-3 text-sm font-semibold transition-colors ${
+            directoryTab === "rooms"
+              ? "text-[#008069]"
+              : "text-[#667781] hover:bg-[#f8fafc] hover:text-[#111b21]"
+          }`}
+        >
+          <i className="pi pi-comments text-sm" />
+          <span>Sohbetler</span>
+          {chat.totalUnread > 0 ? (
+            <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-[#25d366] px-1.5 text-[11px] font-bold text-white tabular-nums">
+              {chat.totalUnread > 99 ? "99+" : chat.totalUnread}
+            </span>
+          ) : null}
+          {directoryTab === "rooms" ? (
+            <span
+              aria-hidden="true"
+              className="absolute inset-x-0 bottom-0 h-[3px] bg-[#00a884]"
+            />
+          ) : null}
+        </button>
+
+        <button
+          type="button"
+          onClick={() => {
+            setDirectoryTab("people");
+            void chat.refreshPresence();
+          }}
+          className={`relative flex cursor-pointer items-center justify-center gap-2 border-0 bg-transparent px-3 py-3 text-sm font-semibold transition-colors ${
+            directoryTab === "people"
+              ? "text-[#008069]"
+              : "text-[#667781] hover:bg-[#f8fafc] hover:text-[#111b21]"
+          }`}
+        >
+          <i className="pi pi-users text-sm" />
+          <span>Kişiler ({chat.onlineCount})</span>
+          {directoryTab === "people" ? (
+            <span
+              aria-hidden="true"
+              className="absolute inset-x-0 bottom-0 h-[3px] bg-[#00a884]"
+            />
+          ) : null}
+        </button>
+      </div>
+
+      {directoryTab === "rooms" ? (
+        <div className="erp-chat-scroll flex-1 overflow-y-auto">
+          {canModerateChat ? (
+            <div className="border-b border-[#e9edef] bg-[#f8fafc] p-2.5">
+              <button
+                type="button"
+                onClick={() => setCreateRoomOpen(true)}
+                className="flex w-full cursor-pointer items-center justify-center gap-2 rounded-xl border border-[#00a884]/35 bg-white px-3 py-2 text-xs font-semibold text-[#008069] shadow-2xs transition-colors hover:bg-[#e7f8ee]"
+              >
+                <i className="pi pi-plus text-xs" />
+                <span>Yeni Sohbet Odası Oluştur</span>
+              </button>
+            </div>
+          ) : null}
+
+          <div className="divide-y divide-[#f0f2f5]">
+            {groupRooms.map((room) => {
+              const isSelected = room.roomKey === activeRoomKey;
+              const unread = chat.unreadByRoom[room.roomKey] ?? 0;
+              const displayName = formatRoomDisplayName(room.name);
+              const failed = chat.pendingStatusByRoom[room.roomKey]?.failed ?? 0;
+              const queued = chat.pendingStatusByRoom[room.roomKey]?.queued ?? 0;
+
+              return (
+                <button
+                  key={room.roomKey}
+                  type="button"
+                  onClick={() => handleRoomSwitch(room.roomKey)}
+                  className={`flex w-full cursor-pointer items-center gap-3.5 border-0 px-3.5 py-3 text-left transition-colors ${
+                    isSelected && expanded
+                      ? "bg-[#e7f8ee]/70"
+                      : "bg-white hover:bg-[#f5f6f6]"
+                  }`}
+                >
+                  <ChatAvatarCircle
+                    label={room.roomType === "General" ? "G" : "O"}
+                    colorClass={
+                      room.roomType === "General"
+                        ? "bg-[#d9fdd3] text-[#008069]"
+                        : "bg-[#e7f3ff] text-[#027eb5]"
+                    }
+                  />
+
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="truncate text-[14.5px] font-semibold text-[#111b21]">
+                        {displayName}
+                      </span>
+                      {room.lastMessageAtUtc ? (
+                        <span
+                          className={`shrink-0 text-[11px] tabular-nums ${
+                            unread > 0
+                              ? "font-semibold text-[#00a884]"
+                              : "text-[#8696a0]"
+                          }`}
+                        >
+                          {formatTime(room.lastMessageAtUtc)}
+                        </span>
+                      ) : null}
+                    </div>
+
+                    <div className="mt-0.5 flex items-center justify-between gap-2">
+                      <span className="inline-flex min-w-0 items-center gap-1 truncate text-xs text-[#667781]">
+                        {room.roomType === "RoleBased" ? (
+                          <i className="pi pi-lock shrink-0 text-[10px]" />
+                        ) : null}
+                        <span className="truncate">
+                          {room.requiredRole
+                            ? `${formatRoleLabel(room.requiredRole)} odası`
+                            : "Tüm ekip çalışanları"}
+                        </span>
+                      </span>
+
+                      <span className="flex shrink-0 items-center gap-1.5">
+                        {failed > 0 ? (
+                          <i
+                            title="İletilemeyen mesaj var"
+                            className="pi pi-exclamation-circle text-xs text-red-600"
+                          />
+                        ) : queued > 0 ? (
+                          <i
+                            title="Kuyrukta bekleyen mesaj var"
+                            className="pi pi-clock text-xs text-amber-600"
+                          />
+                        ) : null}
+                        {unread > 0 ? (
+                          <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-[#25d366] px-1.5 text-[11px] font-bold text-white tabular-nums">
+                            {unread > 99 ? "99+" : unread}
+                          </span>
+                        ) : null}
+                      </span>
+                    </div>
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+
+          {directRooms.length > 0 ? (
+            <div className="border-t border-[#e9edef]">
+              <p className="m-0 bg-[#f8fafc] px-3.5 py-2 text-[11px] font-semibold uppercase tracking-wide text-[#667781]">
+                Özel Sohbetler ({directRooms.length})
+              </p>
+              <div className="divide-y divide-[#f0f2f5]">
+                {directRooms.map((room) => {
+                  const isSelected = room.roomKey === activeRoomKey;
+                  const unread = chat.unreadByRoom[room.roomKey] ?? 0;
+                  const peer = room.peerUserId
+                    ? chat.presenceUsers.find(
+                        (u) => u.userId === room.peerUserId,
+                      )
+                    : null;
+                  const isOnline =
+                    peer?.isOnline ?? Boolean(room.peerIsOnline);
+                  const peerName =
+                    room.peerFullName || peer?.fullName || room.name;
+                  const failed =
+                    chat.pendingStatusByRoom[room.roomKey]?.failed ?? 0;
+                  const queued =
+                    chat.pendingStatusByRoom[room.roomKey]?.queued ?? 0;
+
+                  return (
+                    <button
+                      key={room.roomKey}
+                      type="button"
+                      onClick={() => handleRoomSwitch(room.roomKey)}
+                      className={`flex w-full cursor-pointer items-center gap-3.5 border-0 px-3.5 py-3 text-left transition-colors ${
+                        isSelected && expanded
+                          ? "bg-[#e7f8ee]/70"
+                          : "bg-white hover:bg-[#f5f6f6]"
+                      }`}
+                    >
+                      <div className="relative shrink-0">
+                        <ChatAvatarCircle
+                          label={getInitials(peerName)}
+                          colorClass={getAvatarColor(
+                            room.peerUserId ?? room.roomKey,
+                          )}
+                        />
+                        <span
+                          className={`absolute bottom-0 right-0 h-3 w-3 rounded-full border-2 border-white ${
+                            isOnline ? "bg-[#25d366]" : "bg-slate-300"
+                          }`}
+                        />
+                      </div>
+
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="truncate text-[14.5px] font-semibold text-[#111b21]">
+                            {peerName}
+                          </span>
+                          {room.lastMessageAtUtc ? (
+                            <span
+                              className={`shrink-0 text-[11px] tabular-nums ${
+                                unread > 0
+                                  ? "font-semibold text-[#00a884]"
+                                  : "text-[#8696a0]"
+                              }`}
+                            >
+                              {formatTime(room.lastMessageAtUtc)}
+                            </span>
+                          ) : null}
+                        </div>
+                        <div className="mt-0.5 flex items-center justify-between gap-2">
+                          <span
+                            className={`truncate text-xs ${
+                              isOnline
+                                ? "font-medium text-[#00a884]"
+                                : "text-[#667781]"
+                            }`}
+                          >
+                            {isOnline ? "Çevrimiçi" : "Özel sohbet"}
+                          </span>
+                          <span className="flex shrink-0 items-center gap-1.5">
+                            {failed > 0 ? (
+                              <i
+                                title="İletilemeyen mesaj var"
+                                className="pi pi-exclamation-circle text-xs text-red-600"
+                              />
+                            ) : queued > 0 ? (
+                              <i
+                                title="Kuyrukta bekleyen mesaj var"
+                                className="pi pi-clock text-xs text-amber-600"
+                              />
+                            ) : null}
+                            {unread > 0 ? (
+                              <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-[#25d366] px-1.5 text-[11px] font-bold text-white tabular-nums">
+                                {unread > 99 ? "99+" : unread}
+                              </span>
+                            ) : null}
+                          </span>
+                        </div>
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          ) : null}
+
+          <div className="border-t border-[#e9edef] bg-[#f8fafc] px-4 py-3 text-center">
+            <button
+              type="button"
+              onClick={() => {
+                setDirectoryTab("people");
+                void chat.refreshPresence();
+              }}
+              className="cursor-pointer border-0 bg-transparent p-0 text-xs font-semibold text-[#008069] hover:underline"
+            >
+              Birebir yazmak için Kişiler listesini aç →
+            </button>
+          </div>
+        </div>
+      ) : (
+        renderPeopleDirectory()
+      )}
+    </div>
+  );
+
+  const conversationBody = (
+    <div className="erp-wa-canvas relative flex min-h-0 min-w-0 flex-1 flex-col">
       {/* Oda İçi Mesaj Arama Çubuğu */}
       {searchOpen ? (
         <div className="flex shrink-0 items-center gap-2 border-b border-[#e2dcd2] bg-white px-3.5 py-2.5 shadow-xs">
-          <div className="relative flex-1">
+          <div className="relative min-w-0 flex-1">
             <i className="pi pi-search pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-xs text-[#667781]" />
-            <InputText
+            <input
               ref={searchInputRef}
+              type="text"
               value={messageSearch}
               onChange={(e) => {
                 const next = e.target.value;
@@ -972,7 +1271,7 @@ export function TeamChatWidget() {
               }}
               placeholder="Bu sohbette mesaj ara..."
               aria-label="Bu sohbette mesaj ara"
-              className="w-full rounded-xl bg-[#f0f2f5] pl-8 pr-8 text-xs border-0"
+              className="w-full rounded-xl border border-slate-200 bg-[#f8fafc] py-2 pl-9 pr-8 text-sm text-[#111b21] outline-none placeholder:text-[#8696a0] focus:border-[#00a884] focus:bg-white focus:ring-2 focus:ring-[#00a884]/20"
             />
             {messageSearch ? (
               <button
@@ -983,21 +1282,21 @@ export function TeamChatWidget() {
                   setSearchState(EMPTY_SEARCH);
                   searchInputRef.current?.focus();
                 }}
-                className="absolute right-2.5 top-1/2 -translate-y-1/2 cursor-pointer border-0 bg-transparent p-0.5 text-[#667781] hover:text-[#111b21]"
+                className="absolute right-2 top-1/2 flex h-6 w-6 -translate-y-1/2 cursor-pointer items-center justify-center rounded-full border-0 bg-transparent text-[#667781] hover:bg-slate-200/70 hover:text-[#111b21]"
               >
                 <i className="pi pi-times text-xs" />
               </button>
             ) : null}
           </div>
           {isSearching && !searchState.loading ? (
-            <span className="shrink-0 rounded-full bg-[#e7f8ee] px-2.5 py-0.5 text-[11px] font-semibold text-[#008069] tabular-nums">
+            <span className="shrink-0 rounded-full bg-[#e7f8ee] px-2.5 py-1 text-xs font-semibold text-[#008069] tabular-nums">
               {searchState.items.length} sonuç
             </span>
           ) : null}
           <button
             type="button"
             onClick={handleToggleSearch}
-            className="cursor-pointer rounded-lg border-0 bg-transparent px-2 py-1 text-xs font-medium text-[#54656f] hover:bg-[#f0f2f5] hover:text-[#111b21]"
+            className="shrink-0 cursor-pointer rounded-lg border-0 bg-transparent px-2.5 py-1.5 text-xs font-semibold text-[#54656f] hover:bg-[#f0f2f5] hover:text-[#111b21]"
           >
             Kapat
           </button>
@@ -1008,9 +1307,9 @@ export function TeamChatWidget() {
         <div
           role="status"
           aria-live="polite"
-          className="erp-fade-in pointer-events-none absolute left-1/2 top-3 z-20 inline-flex -translate-x-1/2 items-center gap-2 rounded-full border border-[#00a884]/25 bg-white/95 px-3.5 py-1.5 text-[11px] font-semibold text-[#008069] shadow-md backdrop-blur-xs"
+          className="erp-fade-in pointer-events-none absolute left-1/2 top-3 z-20 inline-flex -translate-x-1/2 items-center gap-2 rounded-full border border-[#00a884]/25 bg-white/95 px-4 py-2 text-xs font-semibold text-[#008069] shadow-md backdrop-blur-xs"
         >
-          <i className="pi pi-spin pi-spinner text-[11px] text-[#00a884]" />
+          <i className="pi pi-spin pi-spinner text-xs text-[#00a884]" />
           <span className="max-w-[240px] truncate">
             {openingTarget.fullName} ile sohbet açılıyor...
           </span>
@@ -1020,13 +1319,13 @@ export function TeamChatWidget() {
       <div
         ref={listRef}
         onScroll={handleMessageScroll}
-        className="flex-1 overflow-y-auto px-3.5 py-3.5"
+        className="erp-chat-scroll flex-1 overflow-y-auto px-3.5 py-4"
       >
-        <div className="flex min-h-full flex-col justify-end">
+        <div className="flex min-h-full min-w-0 flex-col justify-end">
           {!isSearching && chat.activeBucket.loadingMore ? (
             <div className="mb-3 flex justify-center">
-              <span className="inline-flex items-center gap-2 rounded-full bg-white/95 px-3 py-1 text-[11px] font-medium text-[#54656f] shadow-xs">
-                <i className="pi pi-spin pi-spinner text-[10px] text-[#00a884]" />
+              <span className="inline-flex items-center gap-2 rounded-full bg-white/95 px-3.5 py-1.5 text-xs font-medium text-[#54656f] shadow-xs">
+                <i className="pi pi-spin pi-spinner text-xs text-[#00a884]" />
                 Eski mesajlar yükleniyor...
               </span>
             </div>
@@ -1035,17 +1334,17 @@ export function TeamChatWidget() {
           {isConversationLoading ? (
             <div className="space-y-3 py-2" role="status" aria-busy="true">
               <div className="flex items-start gap-2">
-                <Skeleton shape="circle" size="1.85rem" />
+                <Skeleton shape="circle" size="2rem" />
                 <Skeleton width="66%" height="3.2rem" borderRadius="14px" />
               </div>
               <div className="flex justify-end">
                 <Skeleton width="56%" height="2.75rem" borderRadius="14px" />
               </div>
               <div className="flex justify-center">
-                <Skeleton width="42%" height="1.4rem" borderRadius="999px" />
+                <Skeleton width="42%" height="1.5rem" borderRadius="999px" />
               </div>
               <div className="flex items-start gap-2">
-                <Skeleton shape="circle" size="1.85rem" />
+                <Skeleton shape="circle" size="2rem" />
                 <Skeleton width="72%" height="3.5rem" borderRadius="14px" />
               </div>
               <div className="flex justify-end">
@@ -1054,25 +1353,25 @@ export function TeamChatWidget() {
             </div>
           ) : (isSearching ? searchState.error : chat.activeBucket.error) &&
             displayedItems.length === 0 ? (
-            <div className="my-auto flex flex-col items-center justify-center gap-2.5 px-6 py-8 text-center">
+            <div className="my-auto flex flex-col items-center justify-center gap-3 px-6 py-8 text-center">
               <span className="flex h-12 w-12 items-center justify-center rounded-full bg-white text-amber-600 shadow-xs">
                 <i className="pi pi-exclamation-triangle text-lg" />
               </span>
-              <p className="m-0 max-w-xs rounded-xl bg-white/90 px-3.5 py-2 text-xs leading-relaxed text-[#54656f] shadow-xs">
+              <p className="m-0 max-w-xs rounded-xl bg-white/95 px-4 py-2.5 text-sm leading-relaxed text-[#54656f] shadow-xs">
                 {isSearching ? searchState.error : chat.activeBucket.error}
               </p>
               {!isSearching ? (
                 <button
                   type="button"
                   onClick={() => void chat.retryLoadRoom(activeRoomKey)}
-                  className="cursor-pointer rounded-full border-0 bg-[#00a884] px-4 py-1.5 text-xs font-semibold text-white shadow-xs transition-colors hover:bg-[#008f72]"
+                  className="cursor-pointer rounded-full border-0 bg-[#00a884] px-5 py-2 text-sm font-semibold text-white shadow-xs transition-colors hover:bg-[#008f72]"
                 >
                   Tekrar Dene
                 </button>
               ) : null}
             </div>
           ) : displayEntries.length === 0 ? (
-            <div className="my-auto flex flex-col items-center justify-center gap-2.5 px-6 py-8 text-center">
+            <div className="my-auto flex flex-col items-center justify-center gap-3 px-6 py-8 text-center">
               <span className="flex h-14 w-14 items-center justify-center rounded-full bg-white text-[#00a884] shadow-sm">
                 <i
                   className={
@@ -1082,14 +1381,14 @@ export function TeamChatWidget() {
                   }
                 />
               </span>
-              <div className="rounded-xl bg-white/90 px-4 py-2.5 shadow-xs">
-                <p className="m-0 text-sm font-semibold text-[#111b21]">
+              <div className="rounded-xl bg-white/95 px-4 py-3 shadow-xs">
+                <p className="m-0 text-[15px] font-semibold text-[#111b21]">
                   {isSearching ? "Eşleşen mesaj bulunamadı" : "Henüz mesaj yok"}
                 </p>
-                <p className="m-0 mt-0.5 max-w-xs text-xs text-[#667781]">
+                <p className="m-0 mt-1 max-w-xs text-xs text-[#667781]">
                   {isSearching
                     ? `"${messageSearch.trim()}" araması için sonuç çıkmadı.`
-                    : "Ekip arkadaşlarınızla sohbeti başlatmak için ilk mesajı gönderin."}
+                    : "Aşağıdaki kutuya yazıp Gönder butonuna basarak sohbeti başlatabilirsiniz."}
                 </p>
               </div>
             </div>
@@ -1102,7 +1401,9 @@ export function TeamChatWidget() {
                 const latest = entry.items[entry.items.length - 1];
                 const extraCount = entry.items.length - 1;
                 const renderNoticeDot = (text: string) => {
-                  const isJoin = text.toLocaleLowerCase("tr-TR").includes("aktif");
+                  const isJoin = text
+                    .toLocaleLowerCase("tr-TR")
+                    .includes("aktif");
                   return (
                     <span
                       aria-hidden="true"
@@ -1117,7 +1418,7 @@ export function TeamChatWidget() {
                   <Fragment key={entry.key}>
                     {entry.showDateDivider ? (
                       <div className="my-3 flex justify-center">
-                        <span className="rounded-lg bg-white/95 px-3 py-1 text-[11px] font-medium text-[#54656f] shadow-xs">
+                        <span className="rounded-lg bg-white/95 px-3 py-1 text-xs font-medium text-[#54656f] shadow-xs">
                           {formatDayLabel(latest.sentAtUtc)}
                         </span>
                       </div>
@@ -1125,20 +1426,20 @@ export function TeamChatWidget() {
 
                     {extraCount === 0 ? (
                       <div className="my-1 flex justify-center px-2">
-                        <span className="inline-flex items-center gap-1.5 rounded-full bg-black/[0.04] px-2.5 py-0.5 text-[10.5px] text-[#667781]">
+                        <span className="inline-flex items-center gap-1.5 rounded-full bg-black/[0.045] px-2.5 py-0.5 text-[11px] text-[#667781]">
                           {renderNoticeDot(latest.content)}
                           <span>{latest.content}</span>
-                          <span className="text-[9.5px] text-[#8696a0] tabular-nums">
+                          <span className="text-[10px] text-[#8696a0] tabular-nums">
                             {formatTime(latest.sentAtUtc)}
                           </span>
                         </span>
                       </div>
                     ) : (
                       <div className="my-1 flex flex-col items-center gap-1 px-2">
-                        <div className="inline-flex flex-wrap items-center justify-center gap-1.5 rounded-full bg-black/[0.04] px-2.5 py-0.5 text-[10.5px] text-[#667781]">
+                        <div className="inline-flex flex-wrap items-center justify-center gap-1.5 rounded-full bg-black/[0.045] px-2.5 py-0.5 text-[11px] text-[#667781]">
                           {renderNoticeDot(latest.content)}
                           <span>{latest.content}</span>
-                          <span className="text-[9.5px] text-[#8696a0] tabular-nums">
+                          <span className="text-[10px] text-[#8696a0] tabular-nums">
                             {formatTime(latest.sentAtUtc)}
                           </span>
                           <button
@@ -1149,7 +1450,7 @@ export function TeamChatWidget() {
                                 [entry.key]: !prev[entry.key],
                               }))
                             }
-                            className="cursor-pointer rounded-full border-0 bg-white/75 px-1.5 py-0.25 text-[10px] font-medium text-[#54656f] transition-colors hover:bg-white hover:text-[#008069]"
+                            className="cursor-pointer rounded-full border-0 bg-white/80 px-2 py-0.5 text-[10.5px] font-medium text-[#54656f] transition-colors hover:bg-white hover:text-[#008069]"
                           >
                             {isGroupExpanded
                               ? "gizle"
@@ -1162,11 +1463,11 @@ export function TeamChatWidget() {
                             {entry.items.slice(0, -1).map((sysMsg) => (
                               <span
                                 key={sysMsg.id}
-                                className="inline-flex items-center gap-1.5 text-[10px] text-[#667781]/90"
+                                className="inline-flex items-center gap-1.5 text-[10.5px] text-[#667781]/90"
                               >
                                 {renderNoticeDot(sysMsg.content)}
                                 <span>{sysMsg.content}</span>
-                                <span className="text-[9.5px] text-[#8696a0] tabular-nums">
+                                <span className="text-[10px] text-[#8696a0] tabular-nums">
                                   {formatTime(sysMsg.sentAtUtc)}
                                 </span>
                               </span>
@@ -1187,20 +1488,20 @@ export function TeamChatWidget() {
                 <Fragment key={entry.key}>
                   {showDateDivider ? (
                     <div className="my-3 flex justify-center">
-                      <span className="rounded-lg bg-white/95 px-3 py-1 text-[11px] font-medium text-[#54656f] shadow-xs">
+                      <span className="rounded-lg bg-white/95 px-3 py-1 text-xs font-medium text-[#54656f] shadow-xs">
                         {formatDayLabel(msg.sentAtUtc)}
                       </span>
                     </div>
                   ) : null}
 
                   <div
-                    className={`erp-msg-pop group flex items-end gap-1.5 ${
+                    className={`erp-msg-pop group flex min-w-0 items-end gap-1.5 ${
                       grouped ? "mt-1" : "mt-2.5"
                     } ${isOwn ? "justify-end" : "justify-start"}`}
                   >
                     {!isOwn && !isDirectRoom ? (
                       grouped ? (
-                        <span className="w-7 shrink-0" aria-hidden="true" />
+                        <span className="w-8 shrink-0" aria-hidden="true" />
                       ) : msg.senderUserId ? (
                         <button
                           type="button"
@@ -1213,16 +1514,14 @@ export function TeamChatWidget() {
                           }
                           title={`${msg.senderFullName} ile özel sohbet başlat`}
                           aria-label={`${msg.senderFullName} ile özel sohbet başlat`}
-                          className="relative mb-0.5 shrink-0 cursor-pointer rounded-full border-0 bg-transparent p-0 transition-transform hover:scale-110 disabled:cursor-wait"
+                          className="relative mb-0.5 shrink-0 cursor-pointer rounded-full border-0 bg-transparent p-0 transition-transform hover:scale-105 disabled:cursor-wait"
                         >
-                          <Avatar
+                          <ChatAvatarCircle
                             label={getInitials(
                               msg.senderFullName || msg.senderUserName,
                             )}
-                            shape="circle"
-                            className={`h-7 w-7 text-[10px] font-semibold shadow-xs ${getAvatarColor(
-                              senderKey,
-                            )}`}
+                            sizeClass="h-8 w-8 text-[11px] shadow-xs"
+                            colorClass={getAvatarColor(senderKey)}
                           />
                           {openingTarget?.userId === msg.senderUserId ? (
                             <span className="absolute inset-0 flex items-center justify-center rounded-full bg-white/80">
@@ -1231,32 +1530,30 @@ export function TeamChatWidget() {
                           ) : null}
                         </button>
                       ) : (
-                        <Avatar
+                        <ChatAvatarCircle
                           label={getInitials(
                             msg.senderFullName || msg.senderUserName,
                           )}
-                          shape="circle"
-                          className={`mb-0.5 h-7 w-7 shrink-0 text-[10px] font-semibold shadow-xs ${getAvatarColor(
-                            senderKey,
-                          )}`}
+                          sizeClass="mb-0.5 h-8 w-8 text-[11px] shadow-xs"
+                          colorClass={getAvatarColor(senderKey)}
                         />
                       )
                     ) : null}
 
                     {isOwn ? (
-                      <div className="mb-1 flex shrink-0 items-center gap-1 opacity-0 transition-opacity group-hover:opacity-100">
+                      <div className="mb-1 flex shrink-0 items-center gap-1 opacity-0 transition-opacity focus-within:opacity-100 group-hover:opacity-100">
                         <button
                           type="button"
                           onClick={() => void handleCopyMessage(msg)}
                           aria-label="Mesajı kopyala"
                           title="Kopyala"
-                          className="flex h-6 w-6 cursor-pointer items-center justify-center rounded-full border-0 bg-white/90 text-[#54656f] shadow-xs hover:bg-white hover:text-[#008069]"
+                          className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-full border-0 bg-white/95 text-[#54656f] shadow-xs hover:bg-white hover:text-[#008069]"
                         >
                           <i
                             className={
                               copiedMsgId === msg.id
-                                ? "pi pi-check text-[10px] text-[#00a884]"
-                                : "pi pi-copy text-[10px]"
+                                ? "pi pi-check text-[11px] text-[#00a884]"
+                                : "pi pi-copy text-[11px]"
                             }
                           />
                         </button>
@@ -1266,177 +1563,181 @@ export function TeamChatWidget() {
                             onClick={() => handleDeleteMessage(msg)}
                             aria-label="Mesajı sil"
                             title="Mesajı sil"
-                            className="flex h-6 w-6 cursor-pointer items-center justify-center rounded-full border-0 bg-white/90 text-[#54656f] shadow-xs hover:bg-red-50 hover:text-red-600"
+                            className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-full border-0 bg-white/95 text-[#54656f] shadow-xs hover:bg-red-50 hover:text-red-600"
                           >
-                            <i className="pi pi-trash text-[10px]" />
+                            <i className="pi pi-trash text-[11px]" />
                           </button>
                         ) : null}
                       </div>
                     ) : null}
 
-                    <div className="flex max-w-[78%] flex-col items-end">
                     <div
-                      className={`w-full rounded-xl px-3 py-2 text-[13px] shadow-[0_1px_1px_rgba(11,20,26,0.1)] ${
-                        isOwn
-                          ? msg.deliveryStatus === "failed"
-                            ? grouped
-                              ? "border border-red-200 bg-red-50 text-[#111b21]"
-                              : "rounded-tr-sm border border-red-200 bg-red-50 text-[#111b21]"
-                            : msg.deliveryStatus === "queued"
-                              ? grouped
-                                ? "bg-[#e7f7e3] text-[#111b21]"
-                                : "rounded-tr-sm bg-[#e7f7e3] text-[#111b21]"
-                              : grouped
-                                ? "bg-[#d9fdd3] text-[#111b21]"
-                                : "rounded-tr-sm bg-[#d9fdd3] text-[#111b21]"
-                          : grouped
-                            ? "bg-white text-[#111b21]"
-                            : "rounded-tl-sm bg-white text-[#111b21]"
+                      className={`flex min-w-0 max-w-[82%] flex-col ${
+                        isOwn ? "items-end" : "items-start"
                       }`}
                     >
-                      {!isOwn && !grouped && !isDirectRoom ? (
-                        <div className="mb-0.5 flex flex-wrap items-center gap-1.5">
-                          {msg.senderUserId ? (
-                            <button
-                              type="button"
-                              disabled={Boolean(openingTarget)}
-                              onClick={() =>
-                                void handleOpenDirectChat(
-                                  msg.senderUserId!,
-                                  msg.senderFullName,
-                                )
-                              }
-                              title={`${msg.senderFullName} ile özel sohbet başlat`}
-                              className={`inline-flex cursor-pointer items-center gap-1 border-0 bg-transparent p-0 text-left text-[11.5px] font-semibold hover:underline disabled:cursor-wait ${getSenderNameColor(
-                                senderKey,
-                              )}`}
-                            >
-                              <span>{msg.senderFullName}</span>
-                              {openingTarget?.userId === msg.senderUserId ? (
-                                <i className="pi pi-spin pi-spinner text-[9px] text-[#00a884]" />
-                              ) : null}
-                            </button>
-                          ) : (
-                            <span
-                              className={`text-[11.5px] font-semibold ${getSenderNameColor(
-                                senderKey,
-                              )}`}
-                            >
-                              {msg.senderFullName}
-                            </span>
-                          )}
-                          {msg.senderRoles[0] ? (
-                            <span className="rounded bg-[#f0f2f5] px-1.5 py-0.5 text-[9.5px] font-medium text-[#54656f]">
-                              {formatRoleLabel(msg.senderRoles[0])}
-                            </span>
-                          ) : null}
+                      <div
+                        className={`max-w-full min-w-0 rounded-2xl px-3.5 py-2 text-[14.5px] shadow-[0_1px_1px_rgba(11,20,26,0.1)] ${
+                          isOwn
+                            ? msg.deliveryStatus === "failed"
+                              ? grouped
+                                ? "border border-red-200 bg-red-50 text-[#111b21]"
+                                : "rounded-tr-sm border border-red-200 bg-red-50 text-[#111b21]"
+                              : msg.deliveryStatus === "queued"
+                                ? grouped
+                                  ? "bg-[#e7f7e3] text-[#111b21]"
+                                  : "rounded-tr-sm bg-[#e7f7e3] text-[#111b21]"
+                                : grouped
+                                  ? "bg-[#d9fdd3] text-[#111b21]"
+                                  : "rounded-tr-sm bg-[#d9fdd3] text-[#111b21]"
+                            : grouped
+                              ? "bg-white text-[#111b21]"
+                              : "rounded-tl-sm bg-white text-[#111b21]"
+                        }`}
+                      >
+                        {!isOwn && !grouped && !isDirectRoom ? (
+                          <div className="mb-0.5 flex flex-wrap items-center gap-1.5">
+                            {msg.senderUserId ? (
+                              <button
+                                type="button"
+                                disabled={Boolean(openingTarget)}
+                                onClick={() =>
+                                  void handleOpenDirectChat(
+                                    msg.senderUserId!,
+                                    msg.senderFullName,
+                                  )
+                                }
+                                title={`${msg.senderFullName} ile özel sohbet başlat`}
+                                className={`inline-flex cursor-pointer items-center gap-1 border-0 bg-transparent p-0 text-left text-xs font-semibold hover:underline disabled:cursor-wait ${getSenderNameColor(
+                                  senderKey,
+                                )}`}
+                              >
+                                <span>{msg.senderFullName}</span>
+                                {openingTarget?.userId === msg.senderUserId ? (
+                                  <i className="pi pi-spin pi-spinner text-[10px] text-[#00a884]" />
+                                ) : null}
+                              </button>
+                            ) : (
+                              <span
+                                className={`text-xs font-semibold ${getSenderNameColor(
+                                  senderKey,
+                                )}`}
+                              >
+                                {msg.senderFullName}
+                              </span>
+                            )}
+                            {msg.senderRoles[0] ? (
+                              <span className="rounded bg-[#f0f2f5] px-1.5 py-0.5 text-[10px] font-medium text-[#54656f]">
+                                {formatRoleLabel(msg.senderRoles[0])}
+                              </span>
+                            ) : null}
+                          </div>
+                        ) : null}
+
+                        <div className="flex flex-wrap items-end justify-end gap-x-2.5 gap-y-0.5">
+                          <p className="m-0 min-w-0 flex-1 whitespace-pre-wrap leading-relaxed text-[#111b21] [overflow-wrap:anywhere]">
+                            {msg.content}
+                          </p>
+
+                          <span className="inline-flex shrink-0 items-center gap-1 self-end pb-[2px] text-[11px] text-[#667781] tabular-nums">
+                            <span>{formatTime(msg.sentAtUtc)}</span>
+                            {isOwn ? (
+                              msg.deliveryStatus === "sending" ? (
+                                <i
+                                  title="Gönderiliyor..."
+                                  className="pi pi-clock animate-pulse text-[11px] text-[#667781]"
+                                />
+                              ) : msg.deliveryStatus === "queued" ? (
+                                <i
+                                  title={
+                                    msg.errorText ||
+                                    "Kuyrukta · Bağlantı gelince gönderilecek"
+                                  }
+                                  className="pi pi-clock text-[11px] text-amber-600"
+                                />
+                              ) : msg.deliveryStatus === "failed" ? (
+                                <i
+                                  title={msg.errorText || "İletilemedi"}
+                                  className="pi pi-exclamation-circle text-[11px] text-red-600"
+                                />
+                              ) : (
+                                <span title="İletildi" className="inline-flex">
+                                  <DoubleCheckIcon />
+                                </span>
+                              )
+                            ) : null}
+                          </span>
+                        </div>
+                      </div>
+
+                      {isOwn && msg.deliveryStatus === "failed" ? (
+                        <div className="mt-1 flex flex-wrap items-center justify-end gap-2.5 pr-1 text-xs">
+                          <span
+                            title={msg.errorText ?? undefined}
+                            className="font-medium text-red-600"
+                          >
+                            İletilemedi
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              void chat.retryPendingMessage(msg.roomKey, msg.id)
+                            }
+                            className="inline-flex cursor-pointer items-center gap-1 border-0 bg-transparent p-0 font-semibold text-[#008069] hover:underline"
+                          >
+                            <i className="pi pi-refresh text-[10px]" />
+                            Tekrar Gönder
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              chat.discardPendingMessage(msg.roomKey, msg.id)
+                            }
+                            className="cursor-pointer border-0 bg-transparent p-0 text-[#667781] hover:text-red-600 hover:underline"
+                          >
+                            Sil
+                          </button>
+                        </div>
+                      ) : isOwn && msg.deliveryStatus === "queued" ? (
+                        <div className="mt-1 flex flex-wrap items-center justify-end gap-2.5 pr-1 text-[11px] text-[#667781]">
+                          <span>Kuyrukta · Bağlantı bekleniyor</span>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              void chat.retryPendingMessage(msg.roomKey, msg.id)
+                            }
+                            className="inline-flex cursor-pointer items-center gap-1 border-0 bg-transparent p-0 font-semibold text-[#008069] hover:underline"
+                          >
+                            <i className="pi pi-refresh text-[10px]" />
+                            Şimdi Dene
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              chat.discardPendingMessage(msg.roomKey, msg.id)
+                            }
+                            className="cursor-pointer border-0 bg-transparent p-0 text-[#667781] hover:text-red-600 hover:underline"
+                          >
+                            İptal
+                          </button>
                         </div>
                       ) : null}
-
-                      <div className="flex flex-wrap items-end justify-end gap-x-2.5 gap-y-0.5">
-                        <p className="m-0 flex-1 whitespace-pre-wrap break-words leading-relaxed text-[#111b21]">
-                          {msg.content}
-                        </p>
-
-                        <span className="inline-flex shrink-0 items-center gap-1 self-end pb-[1px] text-[10px] text-[#667781] tabular-nums">
-                          <span>{formatTime(msg.sentAtUtc)}</span>
-                          {isOwn ? (
-                            msg.deliveryStatus === "sending" ? (
-                              <i
-                                title="Gönderiliyor..."
-                                className="pi pi-clock animate-pulse text-[10px] text-[#667781]"
-                              />
-                            ) : msg.deliveryStatus === "queued" ? (
-                              <i
-                                title={
-                                  msg.errorText ||
-                                  "Kuyrukta · Bağlantı gelince gönderilecek"
-                                }
-                                className="pi pi-clock text-[10px] text-amber-600"
-                              />
-                            ) : msg.deliveryStatus === "failed" ? (
-                              <i
-                                title={msg.errorText || "İletilemedi"}
-                                className="pi pi-exclamation-circle text-[10px] text-red-600"
-                              />
-                            ) : (
-                              <span title="İletildi" className="inline-flex">
-                                <DoubleCheckIcon />
-                              </span>
-                            )
-                          ) : null}
-                        </span>
-                      </div>
-                    </div>
-
-                    {isOwn && msg.deliveryStatus === "failed" ? (
-                      <div className="mt-0.5 flex flex-wrap items-center justify-end gap-2 pr-1 text-[10.5px]">
-                        <span
-                          title={msg.errorText ?? undefined}
-                          className="font-medium text-red-600"
-                        >
-                          İletilemedi
-                        </span>
-                        <button
-                          type="button"
-                          onClick={() =>
-                            void chat.retryPendingMessage(msg.roomKey, msg.id)
-                          }
-                          className="inline-flex cursor-pointer items-center gap-1 border-0 bg-transparent p-0 font-semibold text-[#008069] hover:underline"
-                        >
-                          <i className="pi pi-refresh text-[9px]" />
-                          Tekrar Gönder
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() =>
-                            chat.discardPendingMessage(msg.roomKey, msg.id)
-                          }
-                          className="cursor-pointer border-0 bg-transparent p-0 text-[#667781] hover:text-red-600 hover:underline"
-                        >
-                          Sil
-                        </button>
-                      </div>
-                    ) : isOwn && msg.deliveryStatus === "queued" ? (
-                      <div className="mt-0.5 flex flex-wrap items-center justify-end gap-2 pr-1 text-[10px] text-[#667781]">
-                        <span>Kuyrukta · Bağlantı bekleniyor</span>
-                        <button
-                          type="button"
-                          onClick={() =>
-                            void chat.retryPendingMessage(msg.roomKey, msg.id)
-                          }
-                          className="inline-flex cursor-pointer items-center gap-1 border-0 bg-transparent p-0 font-medium text-[#008069] hover:underline"
-                        >
-                          <i className="pi pi-refresh text-[9px]" />
-                          Şimdi Dene
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() =>
-                            chat.discardPendingMessage(msg.roomKey, msg.id)
-                          }
-                          className="cursor-pointer border-0 bg-transparent p-0 text-[#667781] hover:text-red-600 hover:underline"
-                        >
-                          İptal
-                        </button>
-                      </div>
-                    ) : null}
                     </div>
 
                     {!isOwn ? (
-                      <div className="mb-1 flex shrink-0 items-center gap-1 opacity-0 transition-opacity group-hover:opacity-100">
+                      <div className="mb-1 flex shrink-0 items-center gap-1 opacity-0 transition-opacity focus-within:opacity-100 group-hover:opacity-100">
                         <button
                           type="button"
                           onClick={() => void handleCopyMessage(msg)}
                           aria-label="Mesajı kopyala"
                           title="Kopyala"
-                          className="flex h-6 w-6 cursor-pointer items-center justify-center rounded-full border-0 bg-white/90 text-[#54656f] shadow-xs hover:bg-white hover:text-[#008069]"
+                          className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-full border-0 bg-white/95 text-[#54656f] shadow-xs hover:bg-white hover:text-[#008069]"
                         >
                           <i
                             className={
                               copiedMsgId === msg.id
-                                ? "pi pi-check text-[10px] text-[#00a884]"
-                                : "pi pi-copy text-[10px]"
+                                ? "pi pi-check text-[11px] text-[#00a884]"
+                                : "pi pi-copy text-[11px]"
                             }
                           />
                         </button>
@@ -1446,9 +1747,9 @@ export function TeamChatWidget() {
                             onClick={() => handleDeleteMessage(msg)}
                             aria-label="Mesajı sil"
                             title="Mesajı sil"
-                            className="flex h-6 w-6 cursor-pointer items-center justify-center rounded-full border-0 bg-white/90 text-[#54656f] shadow-xs hover:bg-red-50 hover:text-red-600"
+                            className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-full border-0 bg-white/95 text-[#54656f] shadow-xs hover:bg-red-50 hover:text-red-600"
                           >
-                            <i className="pi pi-trash text-[10px]" />
+                            <i className="pi pi-trash text-[11px]" />
                           </button>
                         ) : null}
                       </div>
@@ -1462,7 +1763,7 @@ export function TeamChatWidget() {
           {/* Akış İçi Yazıyor Balonu */}
           {typingText && !isSearching ? (
             <div className="erp-msg-pop mt-2.5 flex items-center gap-2">
-              <div className="inline-flex items-center gap-2 rounded-xl rounded-tl-sm bg-white px-3 py-2 text-xs text-[#54656f] shadow-[0_1px_1px_rgba(11,20,26,0.1)]">
+              <div className="inline-flex items-center gap-2 rounded-2xl rounded-tl-sm bg-white px-3.5 py-2 text-xs text-[#54656f] shadow-[0_1px_1px_rgba(11,20,26,0.1)]">
                 <span className="inline-flex gap-1">
                   <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-[#00a884] [animation-delay:0ms]" />
                   <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-[#00a884] [animation-delay:140ms]" />
@@ -1479,7 +1780,7 @@ export function TeamChatWidget() {
         <button
           type="button"
           onClick={() => scrollToBottom("smooth")}
-          className="absolute bottom-24 right-4 cursor-pointer rounded-full border-0 bg-white px-3.5 py-1.5 text-xs font-semibold text-[#008069] shadow-md transition-transform hover:scale-105"
+          className="absolute bottom-[82px] right-4 cursor-pointer rounded-full border-0 bg-white px-4 py-2 text-xs font-semibold text-[#008069] shadow-md transition-transform hover:scale-105"
         >
           ↓ Yeni mesaj
         </button>
@@ -1490,14 +1791,14 @@ export function TeamChatWidget() {
         <div
           role="dialog"
           aria-label="Hızlı ifadeler"
-          className="erp-fade-in absolute bottom-[72px] left-3 z-20 grid grid-cols-6 gap-1 rounded-2xl border border-[#e9edef] bg-white p-2 shadow-xl"
+          className="erp-fade-in absolute bottom-[78px] left-3 z-20 grid grid-cols-6 gap-1 rounded-2xl border border-[#e9edef] bg-white p-2 shadow-xl"
         >
           {QUICK_EMOJIS.map((emoji) => (
             <button
               key={emoji}
               type="button"
               onClick={() => handleInsertEmoji(emoji)}
-              className="flex h-9 w-9 cursor-pointer items-center justify-center rounded-xl border-0 bg-transparent text-lg transition-transform hover:scale-125 hover:bg-[#f0f2f5]"
+              className="flex h-10 w-10 cursor-pointer items-center justify-center rounded-xl border-0 bg-transparent text-xl transition-transform hover:scale-115 hover:bg-[#f0f2f5]"
             >
               {emoji}
             </button>
@@ -1505,10 +1806,10 @@ export function TeamChatWidget() {
         </div>
       ) : null}
 
-      {/* WhatsApp Alt Mesaj Giriş Barı */}
-      <div className="shrink-0 border-t border-[#e2dcd2] bg-[#f0f2f5] px-3 py-2.5">
+      {/* Ferah, Net ve Kullanışlı WhatsApp Mesaj Giriş Çubuğu */}
+      <div className="shrink-0 border-t border-[#e2dcd2] bg-[#f0f2f5] px-3 py-3">
         {inputError ? (
-          <p className="m-0 mb-1.5 flex items-center gap-1.5 px-2 text-xs font-medium text-red-600">
+          <p className="m-0 mb-2 flex items-center gap-1.5 px-2 text-xs font-medium text-red-600">
             <i className="pi pi-exclamation-circle text-xs" />
             <span>{inputError}</span>
           </p>
@@ -1520,7 +1821,7 @@ export function TeamChatWidget() {
             onClick={() => setEmojiOpen((prev) => !prev)}
             aria-label="İfade ekle"
             title="İfade ekle"
-            className={`flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-full border-0 text-lg transition-colors ${
+            className={`flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-full border-0 text-xl transition-colors ${
               emojiOpen
                 ? "bg-[#d9fdd3] text-[#008069]"
                 : "bg-transparent text-[#54656f] hover:bg-black/5"
@@ -1556,10 +1857,10 @@ export function TeamChatWidget() {
             placeholder={
               isDirectRoom
                 ? `${activeRoomName} kişisine mesaj yazın...`
-                : "Bir mesaj yazın..."
+                : "Mesajınızı buraya yazın..."
             }
             aria-label="Sohbet mesajı"
-            className="max-h-30 min-h-[42px] flex-1 resize-none rounded-3xl border-0 bg-white px-4 py-2.5 text-[13px] leading-relaxed text-[#111b21] shadow-xs outline-none placeholder:text-[#8696a0] focus:ring-2 focus:ring-[#00a884]/35"
+            className="max-h-30 min-h-[44px] min-w-0 flex-1 resize-none rounded-3xl border-0 bg-white px-4 py-2.5 text-[14.5px] leading-relaxed text-[#111b21] shadow-xs outline-none placeholder:text-[#8696a0] focus:ring-2 focus:ring-[#00a884]/35"
           />
 
           <button
@@ -1576,7 +1877,7 @@ export function TeamChatWidget() {
                   ? "Gönderiliyor..."
                   : "Gönder"
             }
-            className="flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-full border-0 bg-[#00a884] text-white shadow-sm transition-all hover:bg-[#008f72] active:scale-95 disabled:cursor-not-allowed disabled:bg-slate-300 disabled:text-white/80 disabled:shadow-none"
+            className="inline-flex h-11 shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-full border-0 bg-[#00a884] px-3.5 text-sm font-semibold text-white shadow-sm transition-all hover:bg-[#008f72] active:scale-95 disabled:cursor-not-allowed disabled:bg-slate-300 disabled:text-white/85 disabled:shadow-none sm:px-4"
           >
             <i
               className={
@@ -1587,28 +1888,28 @@ export function TeamChatWidget() {
                     : "pi pi-send text-sm"
               }
             />
+            <span className="hidden sm:inline">Gönder</span>
           </button>
         </div>
 
-        <div className="mt-1 flex items-center justify-between px-3 text-[10px] text-[#667781]">
-          <span>Enter ile gönder · Shift + Enter ile alt satır</span>
-          {isNearLimit ? (
+        {isNearLimit ? (
+          <div className="mt-1 flex justify-end px-2 text-[11px] tabular-nums">
             <span
-              className={`tabular-nums ${
+              className={
                 charCount >= MAX_MESSAGE_LENGTH
                   ? "font-semibold text-red-600"
                   : "text-amber-600"
-              }`}
+              }
             >
               {charCount} / {MAX_MESSAGE_LENGTH}
             </span>
-          ) : (
-            <span className="truncate">{BRAND_NAME} Ekip</span>
-          )}
-        </div>
+          </div>
+        ) : null}
       </div>
     </div>
   );
+
+  const showRoomHeaderOnMobile = panelScreen === "chat";
 
   return (
     <>
@@ -1617,7 +1918,7 @@ export function TeamChatWidget() {
         <div
           aria-live="polite"
           aria-label="Yeni sohbet mesajları"
-          className="pointer-events-none fixed right-4 top-4 z-[60] flex w-[calc(100vw-2rem)] max-w-[340px] flex-col gap-2"
+          className="pointer-events-none fixed right-4 top-4 z-[60] flex w-[calc(100vw-2rem)] max-w-[350px] flex-col gap-2"
         >
           {chat.notifications.map((notif) => (
             <div
@@ -1630,7 +1931,7 @@ export function TeamChatWidget() {
                 chat.dismissNotification(notif.id);
                 window.setTimeout(
                   () => document.getElementById("erp-chat-composer")?.focus(),
-                  60,
+                  80,
                 );
               }}
               onKeyDown={(e) => {
@@ -1645,12 +1946,10 @@ export function TeamChatWidget() {
             >
               <div className="flex items-start gap-3 px-3.5 py-3">
                 <div className="relative mt-0.5 shrink-0">
-                  <Avatar
+                  <ChatAvatarCircle
                     label={getInitials(notif.senderFullName)}
-                    shape="circle"
-                    className={`h-9 w-9 text-xs font-semibold shadow-xs ${getAvatarColor(
-                      notif.senderKey,
-                    )}`}
+                    sizeClass="h-10 w-10 text-xs shadow-xs"
+                    colorClass={getAvatarColor(notif.senderKey)}
                   />
                   <span
                     aria-hidden="true"
@@ -1658,9 +1957,9 @@ export function TeamChatWidget() {
                   />
                 </div>
 
-                <div className="min-w-0 flex-1 pr-4">
+                <div className="min-w-0 flex-1 pr-5">
                   <div className="flex items-center gap-1.5">
-                    <span className="truncate text-[13px] font-semibold text-[#111b21]">
+                    <span className="truncate text-[13.5px] font-semibold text-[#111b21]">
                       {notif.senderFullName}
                     </span>
                     <span
@@ -1681,12 +1980,8 @@ export function TeamChatWidget() {
                     {notif.content}
                   </p>
 
-                  <div className="mt-1.5 flex items-center justify-between text-[10px] text-[#8696a0]">
-                    <span className="truncate">
-                      {notif.senderRole
-                        ? `${formatRoleLabel(notif.senderRole)} · Yanıtlamak için tıkla`
-                        : "Yanıtlamak için tıkla"}
-                    </span>
+                  <div className="mt-1.5 flex items-center justify-between text-[10.5px] text-[#8696a0]">
+                    <span className="truncate">Yanıtlamak için tıklayın</span>
                     <span className="ml-2 shrink-0 tabular-nums">
                       {formatTime(notif.sentAtUtc)}
                     </span>
@@ -1715,668 +2010,404 @@ export function TeamChatWidget() {
         </div>
       ) : null}
 
-      <div className="fixed bottom-5 right-5 z-50 flex flex-col items-end gap-3">
-      {open ? (
-        <section
-          role="dialog"
-          aria-label="Şirket İçi Sohbet"
-          className={`erp-fade-in flex flex-col overflow-hidden rounded-2xl border border-[#d1d7db] bg-white shadow-2xl transition-[width,height] duration-200 ease-out ${
-            expanded
-              ? "h-[min(740px,calc(100vh-3.5rem))] w-[calc(100vw-2rem)] sm:w-[760px] lg:w-[880px]"
-              : "h-[min(660px,calc(100vh-4.5rem))] w-[calc(100vw-2rem)] sm:w-[470px] lg:w-[510px]"
-          }`}
-        >
-          {/* WhatsApp Teal Başlık */}
-          <div className="relative flex shrink-0 items-center justify-between gap-3 bg-gradient-to-r from-[#075e54] to-[#0f766e] px-4 py-3 text-white">
-            <div className="flex min-w-0 items-center gap-3">
-              {(expanded || activeView === "chat") && isDirectRoom ? (
-                <div className="relative shrink-0">
-                  <Avatar
-                    label={getInitials(directPeerName)}
-                    shape="circle"
-                    className={`h-10 w-10 text-xs font-semibold ring-2 ring-white/25 ${getAvatarColor(
-                      activeRoom.peerUserId ?? activeRoom.roomKey,
-                    )}`}
-                  />
-                  <span
-                    title={directPeerOnline ? "Çevrimiçi" : "Çevrimdışı"}
-                    className={`absolute bottom-0 right-0 h-2.5 w-2.5 rounded-full border-2 border-[#075e54] ${
-                      directPeerOnline ? "bg-[#25d366]" : "bg-slate-300"
-                    }`}
-                  />
-                </div>
-              ) : (
-                <span className="relative flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-white/15 text-white ring-2 ring-white/20">
-                  <i
-                    className={
-                      !expanded && activeView === "people"
-                        ? "pi pi-users text-base"
-                        : activeRoom.roomType === "RoleBased"
-                          ? "pi pi-lock text-base"
-                          : "pi pi-comments text-base"
-                    }
-                  />
-                  <span
-                    title={getConnectionLabel(chat.connectionState)}
-                    className={`absolute bottom-0 right-0 h-2.5 w-2.5 rounded-full border-2 border-[#075e54] ${getConnectionDotClass(
-                      chat.connectionState,
-                    )}`}
-                  />
-                </span>
-              )}
-              <div className="min-w-0">
-                <div className="flex flex-wrap items-center gap-2">
-                  <h2 className="m-0 truncate text-[15px] font-semibold text-white">
-                    {!expanded && activeView === "people"
-                      ? "Ekip Kişileri"
-                      : activeRoomName}
-                  </h2>
-                  {isDirectRoom && (expanded || activeView === "chat") ? (
-                    <span className="shrink-0 rounded-full bg-white/20 px-2 py-0.5 text-[10px] font-semibold text-white">
-                      Özel Sohbet
-                    </span>
-                  ) : activeRoom.requiredRole &&
-                    (expanded || activeView === "chat") ? (
-                    <span className="shrink-0 rounded-full bg-white/20 px-2 py-0.5 text-[10px] font-semibold text-white">
-                      {formatRoleLabel(activeRoom.requiredRole)}
-                    </span>
-                  ) : null}
-                </div>
-                <p className="m-0 mt-0.5 truncate text-[11px] text-emerald-100/90">
-                  {expanded || activeView === "chat"
-                    ? isDirectRoom
-                      ? activeRoomDesc
-                      : `${chat.onlineCount} çevrimiçi · ${getConnectionLabel(
-                          chat.connectionState,
-                        )}${activeRoomDesc ? ` · ${activeRoomDesc}` : ""}`
-                    : `${chat.onlineCount} çevrimiçi · ${chat.totalUsersCount} çalışan`}
-                </p>
-              </div>
-            </div>
-
-            <div className="flex shrink-0 items-center gap-0.5">
-              <button
-                type="button"
-                title="Mesajlarda Ara"
-                aria-label="Mesajlarda ara"
-                onClick={handleToggleSearch}
-                className={`flex h-8 w-8 cursor-pointer items-center justify-center rounded-full border-0 transition-colors ${
-                  searchOpen
-                    ? "bg-white/25 text-white"
-                    : "bg-transparent text-emerald-50 hover:bg-white/15"
-                }`}
-              >
-                <i className="pi pi-search text-xs" />
-              </button>
-
-              <button
-                type="button"
-                title={
-                  chat.soundEnabled
-                    ? "Bildirim Sesi Açık (Kapat)"
-                    : "Bildirim Sesi Kapalı (Aç)"
-                }
-                aria-label={
-                  chat.soundEnabled
-                    ? "Bildirim sesini kapat"
-                    : "Bildirim sesini aç"
-                }
-                aria-pressed={chat.soundEnabled}
-                onClick={chat.toggleSound}
-                className={`flex h-8 w-8 cursor-pointer items-center justify-center rounded-full border-0 transition-colors ${
-                  chat.soundEnabled
-                    ? "bg-transparent text-emerald-50 hover:bg-white/15"
-                    : "bg-white/15 text-emerald-200/75 hover:bg-white/25"
-                }`}
-              >
-                <i
-                  className={
-                    chat.soundEnabled
-                      ? "pi pi-volume-up text-xs"
-                      : "pi pi-volume-off text-xs"
-                  }
-                />
-              </button>
-
-              {!expanded ? (
-                <button
-                  type="button"
-                  title="Kişiler"
-                  aria-label="Kişiler listesini aç"
-                  onClick={() => {
-                    const next = activeView === "people" ? "chat" : "people";
-                    setActiveView(next);
-                    if (next === "people") {
-                      chat.notifyStopTyping(activeRoomKey);
-                      void chat.refreshPresence();
-                    }
-                  }}
-                  className={`flex h-8 w-8 cursor-pointer items-center justify-center rounded-full border-0 transition-colors ${
-                    activeView === "people"
-                      ? "bg-white/25 text-white"
-                      : "bg-transparent text-emerald-50 hover:bg-white/15"
-                  }`}
-                >
-                  <i className="pi pi-users text-xs" />
-                </button>
-              ) : null}
-
-              {canModerateChat ? (
-                <button
-                  type="button"
-                  title="Yeni Oda Oluştur"
-                  aria-label="Yeni oda oluştur"
-                  onClick={() => setCreateRoomOpen(true)}
-                  className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-full border-0 bg-transparent text-emerald-50 transition-colors hover:bg-white/15"
-                >
-                  <i className="pi pi-plus text-xs" />
-                </button>
-              ) : null}
-
-              {canModerateChat &&
-              (expanded || activeView === "chat") &&
-              !isDirectRoom &&
-              !activeRoom.isSystemDefault &&
-              activeRoom.roomKey !== CHAT_GENERAL_ROOM_KEY ? (
-                <button
-                  type="button"
-                  title="Bu Odayı Sil"
-                  aria-label="Odayı sil"
-                  onClick={handleDeleteRoom}
-                  className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-full border-0 bg-transparent text-red-200 transition-colors hover:bg-red-500/30 hover:text-white"
-                >
-                  <i className="pi pi-trash text-xs" />
-                </button>
-              ) : null}
-
-              <button
-                type="button"
-                title={expanded ? "Standart Boyuta Dön" : "Genişlet"}
-                aria-label={expanded ? "Sohbeti daralt" : "Sohbeti genişlet"}
-                onClick={() => {
-                  setExpanded((prev) => !prev);
-                  setActiveView("chat");
-                }}
-                className="hidden h-8 w-8 cursor-pointer items-center justify-center rounded-full border-0 bg-transparent text-emerald-50 transition-colors hover:bg-white/15 sm:flex"
-              >
-                <i
-                  className={
-                    expanded
-                      ? "pi pi-window-minimize text-xs"
-                      : "pi pi-window-maximize text-xs"
-                  }
-                />
-              </button>
-
-              <button
-                type="button"
-                title="Küçült"
-                aria-label="Sohbeti küçült"
-                onClick={() => {
-                  chat.notifyStopTyping(activeRoomKey);
-                  setEmojiOpen(false);
-                  setOpen(false);
-                }}
-                className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-full border-0 bg-transparent text-emerald-50 transition-colors hover:bg-white/15"
-              >
-                <i className="pi pi-minus text-xs" />
-              </button>
-            </div>
-
-            {openingTarget || isConversationLoading || chat.connectionState === "connecting" ? (
-              <div
-                aria-hidden="true"
-                className="pointer-events-none absolute inset-x-0 bottom-0 h-[2.5px] overflow-hidden bg-white/15"
-              >
-                <div className="erp-indeterminate-bar h-full rounded-full bg-[#25d366]" />
-              </div>
-            ) : null}
-          </div>
-
-          {/* İnternet / Kuyruk / Bağlantı Durum Şeritleri (Saf Türkçe) */}
-          {!chat.isBrowserOnline ? (
-            <div
-              role="status"
-              className="flex shrink-0 items-center justify-between gap-2 border-b border-amber-200 bg-amber-50 px-4 py-1.5 text-xs font-medium text-amber-900"
-            >
-              <span className="flex min-w-0 items-center gap-2">
-                <i className="pi pi-wifi shrink-0 text-xs text-amber-600" />
-                <span className="truncate">
-                  İnternet yok. Mesajlar kuyruğa alınır, bağlantı gelince iletilir.
-                </span>
-              </span>
-              {chat.queuedCount > 0 ? (
-                <span className="shrink-0 rounded-full bg-amber-200/80 px-2 py-0.5 text-[10px] font-bold text-amber-900 tabular-nums">
-                  {chat.queuedCount} bekliyor
-                </span>
-              ) : null}
-            </div>
-          ) : chat.failedCount > 0 ? (
-            <div
-              role="status"
-              className="flex shrink-0 items-center justify-between gap-2 border-b border-red-200 bg-red-50 px-4 py-1.5 text-xs font-medium text-red-800"
-            >
-              <span className="flex items-center gap-2">
-                <i className="pi pi-exclamation-circle text-xs text-red-600" />
-                <span>{chat.failedCount} mesaj iletilemedi.</span>
-              </span>
-              <button
-                type="button"
-                onClick={() => void chat.retryAllPending()}
-                className="cursor-pointer rounded-full border border-red-200 bg-white px-2.5 py-0.5 text-[11px] font-semibold text-red-700 hover:bg-red-100"
-              >
-                Tümünü Tekrar Gönder
-              </button>
-            </div>
-          ) : chat.connectionState === "reconnecting" ||
-            chat.connectionState === "disconnected" ? (
-            <div
-              role="status"
-              className={`flex shrink-0 items-center justify-between gap-2 border-b px-4 py-1.5 text-xs font-medium ${
-                chat.connectionState === "reconnecting"
-                  ? "border-amber-200 bg-amber-50 text-amber-800"
-                  : "border-red-200 bg-red-50 text-red-700"
-              }`}
-            >
-              <span className="flex min-w-0 items-center gap-2">
-                <i
-                  className={
-                    chat.connectionState === "reconnecting"
-                      ? "pi pi-spin pi-spinner shrink-0 text-xs"
-                      : "pi pi-wifi shrink-0 text-xs"
-                  }
-                />
-                <span className="truncate">
-                  {chat.connectionState === "reconnecting"
-                    ? "Canlı bağlantı yenileniyor. Mesajlarınız yedek bağlantı üzerinden iletilir."
-                    : "Canlı bağlantı kesildi. Mesajlarınız yedek bağlantı üzerinden iletilecek."}
-                </span>
-              </span>
-              {chat.queuedCount > 0 ? (
-                <span className="shrink-0 rounded-full bg-amber-200/80 px-2 py-0.5 text-[10px] font-bold text-amber-900 tabular-nums">
-                  {chat.queuedCount} bekliyor
-                </span>
-              ) : null}
-            </div>
-          ) : null}
-
-          {expanded ? (
-            /* WhatsApp Web Tarzı 2 Sütunlu Görünüm */
-            <div className="flex min-h-0 flex-1">
-              <aside className="flex w-72 shrink-0 flex-col border-r border-[#e9edef] bg-white">
-                <div className="grid grid-cols-2 gap-1 border-b border-[#e9edef] bg-[#f0f2f5] p-2">
-                  <button
-                    type="button"
-                    onClick={() => setSidebarTab("rooms")}
-                    className={`cursor-pointer rounded-lg border-0 px-2 py-1.5 text-xs font-semibold transition-colors ${
-                      sidebarTab === "rooms"
-                        ? "bg-white text-[#008069] shadow-xs"
-                        : "bg-transparent text-[#54656f] hover:text-[#111b21]"
-                    }`}
-                  >
-                    Sohbetler ({roomsList.length})
-                  </button>
+      <div
+        className={`erp-chat-shell ${open ? "erp-chat-shell-open" : ""}`}
+      >
+        {open ? (
+          <section
+            role="dialog"
+            aria-label="Ekip Sohbeti"
+            className={`erp-fade-in flex flex-col overflow-hidden rounded-2xl border border-[#d1d7db] bg-white shadow-2xl ${
+              expanded ? "erp-chat-panel-expanded" : "erp-chat-panel"
+            }`}
+          >
+            {/* Sade & Okunaklı WhatsApp Başlığı */}
+            <div className="relative flex shrink-0 items-center justify-between gap-2 bg-gradient-to-r from-[#075e54] to-[#0f766e] px-3.5 py-3 text-white">
+              <div className="flex min-w-0 flex-1 items-center gap-2.5">
+                {showRoomHeaderOnMobile ? (
                   <button
                     type="button"
                     onClick={() => {
-                      setSidebarTab("people");
-                      void chat.refreshPresence();
+                      chat.notifyStopTyping(activeRoomKey);
+                      setSearchOpen(false);
+                      setMessageSearch("");
+                      setSearchState(EMPTY_SEARCH);
+                      setEmojiOpen(false);
+                      setPanelScreen("list");
                     }}
-                    className={`cursor-pointer rounded-lg border-0 px-2 py-1.5 text-xs font-semibold transition-colors ${
-                      sidebarTab === "people"
-                        ? "bg-white text-[#008069] shadow-xs"
-                        : "bg-transparent text-[#54656f] hover:text-[#111b21]"
+                    aria-label="Sohbetlere dön"
+                    title="Geri"
+                    className={`flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-full border-0 bg-white/15 text-white transition-colors hover:bg-white/25 ${
+                      expanded ? "md:hidden" : ""
                     }`}
                   >
-                    Kişiler ({chat.onlineCount})
+                    <i className="pi pi-arrow-left text-sm" />
                   </button>
-                </div>
+                ) : null}
 
-                {sidebarTab === "rooms" ? (
-                  <div className="flex-1 overflow-y-auto">
-                    <div className="divide-y divide-[#f0f2f5]">
-                      {groupRooms.map((room) => {
-                        const isSelected = room.roomKey === activeRoomKey;
-                        const unread = chat.unreadByRoom[room.roomKey] ?? 0;
-                        const displayName = formatRoomDisplayName(room.name);
-                        return (
-                          <button
-                            key={room.roomKey}
-                            type="button"
-                            onClick={() => handleRoomSwitch(room.roomKey)}
-                            className={`flex w-full cursor-pointer items-center gap-3 border-0 px-3 py-3 text-left transition-colors ${
-                              isSelected
-                                ? "bg-[#f0f2f5]"
-                                : "bg-white hover:bg-[#f5f6f6]"
-                            }`}
-                          >
-                            <span
-                              className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-sm ${
-                                room.roomType === "General"
-                                  ? "bg-[#d9fdd3] text-[#008069]"
-                                  : "bg-[#e7f3ff] text-[#027eb5]"
-                              }`}
-                            >
-                              <i
-                                className={
-                                  room.roomType === "RoleBased"
-                                    ? "pi pi-lock"
-                                    : "pi pi-comments"
-                                }
-                              />
-                            </span>
-
-                            <div className="min-w-0 flex-1">
-                              <div className="flex items-center justify-between gap-2">
-                                <span className="truncate text-[13px] font-semibold text-[#111b21]">
-                                  {displayName}
-                                </span>
-                                {room.lastMessageAtUtc ? (
-                                  <span
-                                    className={`shrink-0 text-[10px] tabular-nums ${
-                                      unread > 0 && !isSelected
-                                        ? "font-semibold text-[#00a884]"
-                                        : "text-[#8696a0]"
-                                    }`}
-                                  >
-                                    {formatTime(room.lastMessageAtUtc)}
-                                  </span>
-                                ) : null}
-                              </div>
-
-                              <div className="mt-0.5 flex items-center justify-between gap-2">
-                                <span className="truncate text-[11px] text-[#667781]">
-                                  {room.requiredRole
-                                    ? formatRoleLabel(room.requiredRole)
-                                    : `${room.messageCount} mesaj`}
-                                </span>
-                                <span className="flex shrink-0 items-center gap-1">
-                                  {(chat.pendingStatusByRoom[room.roomKey]?.failed ?? 0) > 0 ? (
-                                    <i
-                                      title="İletilemeyen mesaj var"
-                                      className="pi pi-exclamation-circle text-[11px] text-red-600"
-                                    />
-                                  ) : (chat.pendingStatusByRoom[room.roomKey]?.queued ?? 0) > 0 ? (
-                                    <i
-                                      title="Kuyrukta bekleyen mesaj var"
-                                      className="pi pi-clock text-[11px] text-amber-600"
-                                    />
-                                  ) : null}
-                                  {unread > 0 && !isSelected ? (
-                                    <span className="inline-flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-[#25d366] px-1.5 text-[10px] font-bold text-white tabular-nums">
-                                      {unread > 99 ? "99+" : unread}
-                                    </span>
-                                  ) : null}
-                                </span>
-                              </div>
-                            </div>
-                          </button>
-                        );
-                      })}
-                    </div>
-
-                    {directRooms.length > 0 ? (
-                      <div className="border-t border-[#e9edef]">
-                        <p className="m-0 bg-[#f8f9fa] px-3 py-1.5 text-[10px] font-semibold uppercase tracking-wide text-[#667781]">
-                          Özel Sohbetler ({directRooms.length})
-                        </p>
-                        <div className="divide-y divide-[#f0f2f5]">
-                          {directRooms.map((room) => {
-                            const isSelected = room.roomKey === activeRoomKey;
-                            const unread = chat.unreadByRoom[room.roomKey] ?? 0;
-                            const peer = room.peerUserId
-                              ? chat.presenceUsers.find(
-                                  (u) => u.userId === room.peerUserId,
-                                )
-                              : null;
-                            const isOnline =
-                              peer?.isOnline ?? Boolean(room.peerIsOnline);
-                            const peerName =
-                              room.peerFullName || peer?.fullName || room.name;
-
-                            return (
-                              <button
-                                key={room.roomKey}
-                                type="button"
-                                onClick={() => handleRoomSwitch(room.roomKey)}
-                                className={`flex w-full cursor-pointer items-center gap-3 border-0 px-3 py-2.5 text-left transition-colors ${
-                                  isSelected
-                                    ? "bg-[#f0f2f5]"
-                                    : "bg-white hover:bg-[#f5f6f6]"
-                                }`}
-                              >
-                                <div className="relative shrink-0">
-                                  <Avatar
-                                    label={getInitials(peerName)}
-                                    shape="circle"
-                                    className={`h-10 w-10 text-xs font-semibold ${getAvatarColor(
-                                      room.peerUserId ?? room.roomKey,
-                                    )}`}
-                                  />
-                                  <span
-                                    className={`absolute bottom-0 right-0 h-2.5 w-2.5 rounded-full border-2 border-white ${
-                                      isOnline
-                                        ? "bg-[#25d366]"
-                                        : "bg-slate-300"
-                                    }`}
-                                  />
-                                </div>
-
-                                <div className="min-w-0 flex-1">
-                                  <div className="flex items-center justify-between gap-2">
-                                    <span className="truncate text-[13px] font-semibold text-[#111b21]">
-                                      {peerName}
-                                    </span>
-                                    {room.lastMessageAtUtc ? (
-                                      <span
-                                        className={`shrink-0 text-[10px] tabular-nums ${
-                                          unread > 0 && !isSelected
-                                            ? "font-semibold text-[#00a884]"
-                                            : "text-[#8696a0]"
-                                        }`}
-                                      >
-                                        {formatTime(room.lastMessageAtUtc)}
-                                      </span>
-                                    ) : null}
-                                  </div>
-                                  <div className="mt-0.5 flex items-center justify-between gap-2">
-                                    <span className="truncate text-[11px] text-[#667781]">
-                                      {isOnline ? "Çevrimiçi" : "Özel sohbet"}
-                                    </span>
-                                    <span className="flex shrink-0 items-center gap-1">
-                                      {(chat.pendingStatusByRoom[room.roomKey]?.failed ?? 0) > 0 ? (
-                                        <i
-                                          title="İletilemeyen mesaj var"
-                                          className="pi pi-exclamation-circle text-[11px] text-red-600"
-                                        />
-                                      ) : (chat.pendingStatusByRoom[room.roomKey]?.queued ?? 0) > 0 ? (
-                                        <i
-                                          title="Kuyrukta bekleyen mesaj var"
-                                          className="pi pi-clock text-[11px] text-amber-600"
-                                        />
-                                      ) : null}
-                                      {unread > 0 && !isSelected ? (
-                                        <span className="inline-flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-[#25d366] px-1.5 text-[10px] font-bold text-white tabular-nums">
-                                          {unread > 99 ? "99+" : unread}
-                                        </span>
-                                      ) : null}
-                                    </span>
-                                  </div>
-                                </div>
-                              </button>
-                            );
-                          })}
-                        </div>
-                      </div>
-                    ) : null}
-                  </div>
-                ) : (
-                  renderPeopleDirectory()
-                )}
-              </aside>
-
-              {renderConversationBody()}
-            </div>
-          ) : (
-            /* Standart Geniş WhatsApp Görünümü */
-            <>
-              <div className="flex shrink-0 items-center gap-1.5 overflow-x-auto border-b border-[#e9edef] bg-[#f0f2f5] px-3 py-2">
-                {roomsList.map((room) => {
-                  const isSelected =
-                    activeView === "chat" && room.roomKey === activeRoomKey;
-                  const unread = chat.unreadByRoom[room.roomKey] ?? 0;
-                  const isDm = room.roomType === "Direct";
-                  const peer = isDm && room.peerUserId
-                    ? chat.presenceUsers.find((u) => u.userId === room.peerUserId)
-                    : null;
-                  const peerOnline =
-                    peer?.isOnline ?? Boolean(room.peerIsOnline);
-                  const pillLabel = isDm
-                    ? room.peerFullName || peer?.fullName || room.name
-                    : formatRoomDisplayName(room.name);
-                  return (
-                    <button
-                      key={room.roomKey}
-                      type="button"
-                      onClick={() => handleRoomSwitch(room.roomKey)}
-                      className={`inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-full border-0 px-3 py-1.5 text-xs font-medium transition-colors ${
-                        isSelected
-                          ? "bg-[#00a884] text-white shadow-xs"
-                          : "bg-white text-[#54656f] hover:bg-[#e7f8ee] hover:text-[#008069]"
+                {/* Avatar */}
+                {expanded || showRoomHeaderOnMobile ? (
+                  isDirectRoom ? (
+                    <div
+                      className={`relative shrink-0 ${
+                        !showRoomHeaderOnMobile ? "hidden md:block" : ""
                       }`}
                     >
-                      {isDm ? (
-                        <span
-                          className={`h-2 w-2 rounded-full ${
-                            peerOnline
-                              ? isSelected
-                                ? "bg-white"
-                                : "bg-[#25d366]"
-                              : isSelected
-                                ? "bg-emerald-200/70"
-                                : "bg-slate-300"
-                          }`}
-                        />
-                      ) : room.roomType === "RoleBased" ? (
-                        <i className="pi pi-lock text-[10px]" />
-                      ) : null}
-                      <span className="max-w-[135px] truncate">
-                        {pillLabel}
-                      </span>
-                      {(chat.pendingStatusByRoom[room.roomKey]?.failed ?? 0) > 0 ? (
-                        <i
-                          title="İletilemeyen mesaj var"
-                          className={`pi pi-exclamation-circle text-[10px] ${
-                            isSelected ? "text-red-100" : "text-red-600"
-                          }`}
-                        />
-                      ) : (chat.pendingStatusByRoom[room.roomKey]?.queued ?? 0) > 0 ? (
-                        <i
-                          title="Kuyrukta bekleyen mesaj var"
-                          className={`pi pi-clock text-[10px] ${
-                            isSelected ? "text-amber-100" : "text-amber-600"
-                          }`}
-                        />
-                      ) : null}
-                      {unread > 0 && !isSelected ? (
-                        <span className="inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-[#25d366] px-1 text-[9px] font-bold text-white tabular-nums">
-                          {unread > 99 ? "99+" : unread}
-                        </span>
-                      ) : null}
-                    </button>
-                  );
-                })}
+                      <ChatAvatarCircle
+                        label={getInitials(directPeerName)}
+                        sizeClass="h-10 w-10 text-xs"
+                        colorClass={getAvatarColor(
+                          activeRoom.peerUserId ?? activeRoom.roomKey,
+                        )}
+                        ringClass="ring-2 ring-white/25"
+                      />
+                      <span
+                        title={directPeerOnline ? "Çevrimiçi" : "Çevrimdışı"}
+                        className={`absolute bottom-0 right-0 h-2.5 w-2.5 rounded-full border-2 border-[#075e54] ${
+                          directPeerOnline ? "bg-[#25d366]" : "bg-slate-300"
+                        }`}
+                      />
+                    </div>
+                  ) : (
+                    <span
+                      className={`relative h-10 w-10 shrink-0 items-center justify-center rounded-full bg-white/15 text-white ring-2 ring-white/20 ${
+                        showRoomHeaderOnMobile ? "flex" : "hidden md:flex"
+                      }`}
+                    >
+                      <i
+                        className={
+                          activeRoom.roomType === "RoleBased"
+                            ? "pi pi-lock text-base"
+                            : "pi pi-comments text-base"
+                        }
+                      />
+                      <span
+                        title={getConnectionLabel(chat.connectionState)}
+                        className={`absolute bottom-0 right-0 h-2.5 w-2.5 rounded-full border-2 border-[#075e54] ${getConnectionDotClass(
+                          chat.connectionState,
+                        )}`}
+                      />
+                    </span>
+                  )
+                ) : (
+                  <span className="relative flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-white/15 text-white ring-2 ring-white/20">
+                    <i className="pi pi-comments text-base" />
+                    <span
+                      title={getConnectionLabel(chat.connectionState)}
+                      className={`absolute bottom-0 right-0 h-2.5 w-2.5 rounded-full border-2 border-[#075e54] ${getConnectionDotClass(
+                        chat.connectionState,
+                      )}`}
+                    />
+                  </span>
+                )}
+
+                {expanded && !showRoomHeaderOnMobile ? (
+                  <span className="relative flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-white/15 text-white ring-2 ring-white/20 md:hidden">
+                    <i className="pi pi-comments text-base" />
+                    <span
+                      className={`absolute bottom-0 right-0 h-2.5 w-2.5 rounded-full border-2 border-[#075e54] ${getConnectionDotClass(
+                        chat.connectionState,
+                      )}`}
+                    />
+                  </span>
+                ) : null}
+
+                {/* Başlık ve Alt Bilgi */}
+                <div className="min-w-0 flex-1">
+                  {expanded && !showRoomHeaderOnMobile ? (
+                    <>
+                      <div className="md:hidden">
+                        <h2 className="m-0 truncate text-[15px] font-semibold text-white">
+                          Ekip Sohbeti
+                        </h2>
+                        <p className="m-0 mt-0.5 truncate text-xs text-emerald-100/90">
+                          {chat.onlineCount} kişi çevrimiçi ·{" "}
+                          {getConnectionLabel(chat.connectionState)}
+                        </p>
+                      </div>
+                      <div className="hidden md:block">
+                        <h2 className="m-0 truncate text-[15px] font-semibold text-white">
+                          {activeRoomName}
+                        </h2>
+                        <p className="m-0 mt-0.5 truncate text-xs text-emerald-100/90">
+                          {activeRoomSubtitle}
+                        </p>
+                      </div>
+                    </>
+                  ) : showRoomHeaderOnMobile ? (
+                    <>
+                      <h2 className="m-0 truncate text-[15px] font-semibold text-white">
+                        {activeRoomName}
+                      </h2>
+                      <p className="m-0 mt-0.5 truncate text-xs text-emerald-100/90">
+                        {activeRoomSubtitle}
+                      </p>
+                    </>
+                  ) : (
+                    <>
+                      <h2 className="m-0 truncate text-[15px] font-semibold text-white">
+                        Ekip Sohbeti
+                      </h2>
+                      <p className="m-0 mt-0.5 truncate text-xs text-emerald-100/90">
+                        {chat.onlineCount} kişi çevrimiçi ·{" "}
+                        {getConnectionLabel(chat.connectionState)}
+                      </p>
+                    </>
+                  )}
+                </div>
+              </div>
+
+              {/* Sağ Üst Sade İkon Butonları */}
+              <div className="flex shrink-0 items-center gap-0.5">
+                {expanded || showRoomHeaderOnMobile ? (
+                  <button
+                    type="button"
+                    title="Mesajlarda Ara"
+                    aria-label="Mesajlarda ara"
+                    onClick={handleToggleSearch}
+                    className={`h-9 w-9 cursor-pointer items-center justify-center rounded-full border-0 transition-colors ${
+                      showRoomHeaderOnMobile ? "flex" : "hidden md:flex"
+                    } ${
+                      searchOpen
+                        ? "bg-white/25 text-white"
+                        : "bg-transparent text-emerald-50 hover:bg-white/15"
+                    }`}
+                  >
+                    <i className="pi pi-search text-sm" />
+                  </button>
+                ) : null}
 
                 <button
                   type="button"
-                  onClick={() => {
-                    chat.notifyStopTyping(activeRoomKey);
-                    setActiveView("people");
-                    void chat.refreshPresence();
-                  }}
-                  className={`inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-full border-0 px-3 py-1.5 text-xs font-medium transition-colors ${
-                    activeView === "people"
-                      ? "bg-[#00a884] text-white shadow-xs"
-                      : "bg-white text-[#54656f] hover:bg-[#e7f8ee] hover:text-[#008069]"
+                  title={
+                    chat.soundEnabled
+                      ? "Bildirim Sesi Açık (Kapat)"
+                      : "Bildirim Sesi Kapalı (Aç)"
+                  }
+                  aria-label={
+                    chat.soundEnabled
+                      ? "Bildirim sesini kapat"
+                      : "Bildirim sesini aç"
+                  }
+                  aria-pressed={chat.soundEnabled}
+                  onClick={chat.toggleSound}
+                  className={`flex h-9 w-9 cursor-pointer items-center justify-center rounded-full border-0 transition-colors ${
+                    chat.soundEnabled
+                      ? "bg-transparent text-emerald-50 hover:bg-white/15"
+                      : "bg-white/15 text-emerald-200/80 hover:bg-white/25"
                   }`}
                 >
-                  <span className="h-1.5 w-1.5 rounded-full bg-[#25d366]" />
-                  <span>Kişiler ({chat.onlineCount})</span>
+                  <i
+                    className={
+                      chat.soundEnabled
+                        ? "pi pi-volume-up text-sm"
+                        : "pi pi-volume-off text-sm"
+                    }
+                  />
+                </button>
+
+                {canDeleteActiveRoom && (expanded || showRoomHeaderOnMobile) ? (
+                  <button
+                    type="button"
+                    title="Bu Odayı Sil"
+                    aria-label="Odayı sil"
+                    onClick={handleDeleteRoom}
+                    className={`h-9 w-9 cursor-pointer items-center justify-center rounded-full border-0 bg-transparent text-red-200 transition-colors hover:bg-red-500/30 hover:text-white ${
+                      showRoomHeaderOnMobile ? "flex" : "hidden md:flex"
+                    }`}
+                  >
+                    <i className="pi pi-trash text-sm" />
+                  </button>
+                ) : null}
+
+                <button
+                  type="button"
+                  title={expanded ? "Standart Boyuta Dön" : "Genişlet"}
+                  aria-label={expanded ? "Sohbeti daralt" : "Sohbeti genişlet"}
+                  onClick={() => setExpanded((prev) => !prev)}
+                  className="hidden h-9 w-9 cursor-pointer items-center justify-center rounded-full border-0 bg-transparent text-emerald-50 transition-colors hover:bg-white/15 md:flex"
+                >
+                  <i
+                    className={
+                      expanded
+                        ? "pi pi-window-minimize text-sm"
+                        : "pi pi-window-maximize text-sm"
+                    }
+                  />
+                </button>
+
+                <button
+                  type="button"
+                  title="Kapat"
+                  aria-label="Sohbeti kapat"
+                  onClick={handleCloseWidget}
+                  className="flex h-9 w-9 cursor-pointer items-center justify-center rounded-full border-0 bg-transparent text-emerald-50 transition-colors hover:bg-white/15"
+                >
+                  <i className="pi pi-times text-sm" />
                 </button>
               </div>
 
-              {activeView === "people"
-                ? renderPeopleDirectory()
-                : renderConversationBody()}
-            </>
-          )}
-        </section>
-      ) : null}
+              {openingTarget ||
+              (isConversationVisible && isConversationLoading) ||
+              chat.connectionState === "connecting" ? (
+                <div
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-x-0 bottom-0 h-[2.5px] overflow-hidden bg-white/15"
+                >
+                  <div className="erp-indeterminate-bar h-full rounded-full bg-[#25d366]" />
+                </div>
+              ) : null}
+            </div>
 
-      {/* WhatsApp Yeşili Açılır/Kapanır Tetikleyici */}
-      {open ? (
-        <button
-          type="button"
-          onClick={() => {
-            chat.notifyStopTyping(activeRoomKey);
-            setEmojiOpen(false);
-            setOpen(false);
-          }}
-          aria-label="Ekip sohbetini küçült"
-          aria-expanded={open}
-          className="flex h-12 w-12 cursor-pointer items-center justify-center rounded-full border-0 bg-[#075e54] text-white shadow-lg transition-all hover:scale-105 hover:bg-[#064d45]"
-        >
-          <i className="pi pi-chevron-down text-sm" />
-        </button>
-      ) : (
-        <button
-          type="button"
-          onClick={() => setOpen(true)}
-          aria-label="Şirket içi sohbet panelini aç"
-          aria-expanded={open}
-          className={`relative inline-flex cursor-pointer items-center gap-2.5 rounded-full border-0 bg-[#25d366] px-4 py-2.5 text-sm font-medium text-white shadow-xl transition-all hover:scale-[1.03] hover:bg-[#1ebe5d] active:scale-[0.98] ${
-            chat.totalUnread > 0 ? "erp-wa-pulse" : ""
-          }`}
-        >
-          <i className="pi pi-comments text-base" />
-          <span className="text-xs font-bold tracking-wide">Ekip Sohbeti</span>
-          <span className="inline-flex items-center gap-1 rounded-full bg-black/15 px-2 py-0.5 text-[10px] font-semibold text-white tabular-nums">
-            <span
-              className={`h-1.5 w-1.5 rounded-full ${
-                chat.connectionState === "connected"
-                  ? "bg-white"
-                  : getConnectionDotClass(chat.connectionState)
-              }`}
-            />
-            {chat.onlineCount}
-          </span>
+            {/* İnternet / Kuyruk / Bağlantı Durum Şeritleri */}
+            {!chat.isBrowserOnline ? (
+              <div
+                role="status"
+                className="flex shrink-0 items-center justify-between gap-2 border-b border-amber-200 bg-amber-50 px-3.5 py-2 text-xs font-medium text-amber-900"
+              >
+                <span className="flex min-w-0 items-center gap-2">
+                  <i className="pi pi-wifi shrink-0 text-xs text-amber-600" />
+                  <span className="truncate">
+                    İnternet yok. Mesajlarınız bağlantı gelince gönderilir.
+                  </span>
+                </span>
+                {chat.queuedCount > 0 ? (
+                  <span className="shrink-0 rounded-full bg-amber-200/80 px-2 py-0.5 text-[11px] font-bold text-amber-900 tabular-nums">
+                    {chat.queuedCount} bekliyor
+                  </span>
+                ) : null}
+              </div>
+            ) : chat.failedCount > 0 ? (
+              <div
+                role="status"
+                className="flex shrink-0 items-center justify-between gap-2 border-b border-red-200 bg-red-50 px-3.5 py-2 text-xs font-medium text-red-800"
+              >
+                <span className="flex min-w-0 items-center gap-2">
+                  <i className="pi pi-exclamation-circle shrink-0 text-xs text-red-600" />
+                  <span className="truncate">
+                    {chat.failedCount} mesaj iletilemedi.
+                  </span>
+                </span>
+                <button
+                  type="button"
+                  onClick={() => void chat.retryAllPending()}
+                  className="shrink-0 cursor-pointer rounded-full border border-red-200 bg-white px-2.5 py-1 text-[11px] font-semibold text-red-700 hover:bg-red-100"
+                >
+                  Tümünü Tekrar Gönder
+                </button>
+              </div>
+            ) : chat.connectionState === "reconnecting" ||
+              chat.connectionState === "disconnected" ? (
+              <div
+                role="status"
+                className={`flex shrink-0 items-center justify-between gap-2 border-b px-3.5 py-2 text-xs font-medium ${
+                  chat.connectionState === "reconnecting"
+                    ? "border-amber-200 bg-amber-50 text-amber-800"
+                    : "border-red-200 bg-red-50 text-red-700"
+                }`}
+              >
+                <span className="flex min-w-0 items-center gap-2">
+                  <i
+                    className={
+                      chat.connectionState === "reconnecting"
+                        ? "pi pi-spin pi-spinner shrink-0 text-xs"
+                        : "pi pi-wifi shrink-0 text-xs"
+                    }
+                  />
+                  <span className="truncate">
+                    {chat.connectionState === "reconnecting"
+                      ? "Canlı bağlantı yenileniyor. Mesajlarınız iletilir."
+                      : "Canlı bağlantı kesildi. Mesajlarınız kuyruğa alınır."}
+                  </span>
+                </span>
+                {chat.queuedCount > 0 ? (
+                  <span className="shrink-0 rounded-full bg-amber-200/80 px-2 py-0.5 text-[11px] font-bold text-amber-900 tabular-nums">
+                    {chat.queuedCount} bekliyor
+                  </span>
+                ) : null}
+              </div>
+            ) : null}
 
-          {chat.totalUnread > 0 ? (
-            <span className="absolute -right-1 -top-1 flex h-5 min-w-5 items-center justify-center rounded-full border-2 border-white bg-[#ef4444] px-1 text-[10px] font-bold text-white shadow-sm tabular-nums">
-              {chat.totalUnread > 99 ? "99+" : chat.totalUnread}
+            {/* Gövde: Tarayıcı ve Genişlik Uyumlu Liste + Sohbet */}
+            <div className="flex min-h-0 min-w-0 flex-1 overflow-hidden">
+              <aside
+                className={`min-h-0 min-w-0 shrink-0 flex-col border-r border-[#e9edef] bg-white ${
+                  expanded
+                    ? panelScreen === "list"
+                      ? "flex w-full md:w-[290px]"
+                      : "hidden md:flex md:w-[290px]"
+                    : panelScreen === "list"
+                      ? "flex w-full"
+                      : "hidden"
+                }`}
+              >
+                {renderDirectory()}
+              </aside>
+
+              <main
+                className={`min-h-0 min-w-0 flex-1 flex-col ${
+                  expanded
+                    ? panelScreen === "chat"
+                      ? "flex"
+                      : "hidden md:flex"
+                    : panelScreen === "chat"
+                      ? "flex"
+                      : "hidden"
+                }`}
+              >
+                {conversationBody}
+              </main>
+            </div>
+          </section>
+        ) : (
+          <button
+            type="button"
+            onClick={() => setOpen(true)}
+            aria-label="Ekip sohbetini aç"
+            aria-expanded={open}
+            className={`relative inline-flex cursor-pointer items-center gap-2.5 rounded-full border-0 bg-[#25d366] px-5 py-3 text-sm font-semibold text-white shadow-xl transition-all hover:scale-[1.03] hover:bg-[#1ebe5d] active:scale-[0.98] ${
+              chat.totalUnread > 0 ? "erp-wa-pulse" : ""
+            }`}
+          >
+            <i className="pi pi-comments text-base" />
+            <span>Ekip Sohbeti</span>
+            <span className="inline-flex items-center gap-1 rounded-full bg-black/15 px-2 py-0.5 text-xs font-semibold text-white tabular-nums">
+              <span
+                className={`h-2 w-2 rounded-full ${
+                  chat.connectionState === "connected"
+                    ? "bg-white"
+                    : getConnectionDotClass(chat.connectionState)
+                }`}
+              />
+              {chat.onlineCount}
             </span>
-          ) : null}
-        </button>
-      )}
 
-      {canModerateChat ? (
-        <CreateRoomDialog
-          visible={createRoomOpen}
-          onHide={() => setCreateRoomOpen(false)}
-          onCreate={async (req) => {
-            const created = await chat.addRoom(req);
-            showGlobalToast({
-              severity: "success",
-              summary: "Oda Oluşturuldu",
-              detail: `"${formatRoomDisplayName(created.name)}" sohbet odası açıldı.`,
-              life: 2500,
-            });
-            handleRoomSwitch(created.roomKey);
-            return created;
-          }}
-        />
-      ) : null}
-    </div>
+            {chat.totalUnread > 0 ? (
+              <span className="absolute -right-1 -top-1 flex h-6 min-w-6 items-center justify-center rounded-full border-2 border-white bg-[#ef4444] px-1.5 text-xs font-bold text-white shadow-sm tabular-nums">
+                {chat.totalUnread > 99 ? "99+" : chat.totalUnread}
+              </span>
+            ) : null}
+          </button>
+        )}
+
+        {canModerateChat ? (
+          <CreateRoomDialog
+            visible={createRoomOpen}
+            onHide={() => setCreateRoomOpen(false)}
+            onCreate={async (req) => {
+              const created = await chat.addRoom(req);
+              showGlobalToast({
+                severity: "success",
+                summary: "Oda Oluşturuldu",
+                detail: `"${formatRoomDisplayName(created.name)}" sohbet odası açıldı.`,
+                life: 2500,
+              });
+              handleRoomSwitch(created.roomKey);
+              return created;
+            }}
+          />
+        ) : null}
+      </div>
     </>
   );
 }
