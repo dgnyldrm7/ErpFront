@@ -21,7 +21,18 @@ export function PermissionGate({
   fallback = null,
   children,
 }: PermissionGateProps) {
-  const { can, canAny, isAdmin } = useAuth();
+  const {
+    can,
+    canAny,
+    isAdmin,
+    isAuthenticated,
+    isBootstrapping,
+    manifestReady,
+  } = useAuth();
+
+  if (isBootstrapping || !manifestReady || !isAuthenticated) {
+    return pageLevel ? null : <>{fallback}</>;
+  }
 
   let allowed = true;
   if (requireAdmin && !isAdmin) allowed = false;

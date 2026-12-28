@@ -107,6 +107,9 @@ export function Topbar({
   const isFetching = useIsFetching();
   const {
     user,
+    isAuthenticated,
+    isBootstrapping,
+    manifestReady,
     logout,
     can,
     canAny,
@@ -128,7 +131,8 @@ export function Topbar({
   const alertsQuery = useQuery({
     queryKey: ["export", "dashboard", "alerts"],
     queryFn: getDashboardAlerts,
-    enabled: canViewDashboard,
+    enabled:
+      canViewDashboard && isAuthenticated && !isBootstrapping && manifestReady,
     staleTime: 60_000,
   });
 
