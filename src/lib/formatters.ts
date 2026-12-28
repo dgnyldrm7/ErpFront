@@ -99,6 +99,35 @@ export function getInitials(fullName?: string | null): string {
   return `${parts[0][0]}${parts[parts.length - 1][0]}`.toLocaleUpperCase("tr-TR");
 }
 
+/** Formats a time string as HH:mm:ss for API TimeOnly fields. */
+export function toApiTime(value: string | null | undefined): string | null {
+  if (!value) return null;
+  const trimmed = value.trim();
+  if (!trimmed) return null;
+  const match = /^(\d{1,2}):(\d{2})(?::(\d{2}))?$/.exec(trimmed);
+  if (!match) return trimmed;
+  const hh = match[1].padStart(2, "0");
+  const mm = match[2];
+  const ss = match[3] ?? "00";
+  return `${hh}:${mm}:${ss}`;
+}
+
+/** Formats an API TimeOnly string (HH:mm:ss) as HH:mm for display. */
+export function formatTime(value: string | null | undefined): string {
+  if (!value) return "-";
+  const match = /^(\d{1,2}):(\d{2})/.exec(value.trim());
+  if (!match) return value;
+  return `${match[1].padStart(2, "0")}:${match[2]}`;
+}
+
+/** Formats a Turkish IBAN into readable 4-character groups. */
+export function formatIban(iban: string | null | undefined): string {
+  if (!iban) return "-";
+  const cleaned = iban.replace(/\s+/g, "").toUpperCase();
+  if (!cleaned) return "-";
+  return cleaned.replace(/(.{4})/g, "$1 ").trim();
+}
+
 export function tryFormatJson(raw: string | null | undefined): string {
   if (!raw) return "-";
   try {

@@ -11,6 +11,12 @@ import {
   useSmoothNavigate,
 } from "@/components/layout/NavigationProgress";
 import { BRAND_LOGO_URL, BRAND_NAME, PERMISSIONS } from "@/lib/constants";
+import {
+  canAccessAnyExport,
+  canAccessAnyHr,
+  getFirstExportRoute,
+  getFirstHrRoute,
+} from "@/lib/rbac";
 
 export interface SidebarProps {
   collapsed: boolean;
@@ -34,6 +40,19 @@ interface NavGroup {
 }
 
 let sidebarIntroPlayed = false;
+let lastModuleContext: "export" | "hr" | null = null;
+
+function readStoredModuleContext(): "export" | "hr" | null {
+  if (lastModuleContext) return lastModuleContext;
+  if (typeof window !== "undefined") {
+    const stored = window.sessionStorage.getItem("erp:moduleContext");
+    if (stored === "export" || stored === "hr") {
+      lastModuleContext = stored;
+      return stored;
+    }
+  }
+  return null;
+}
 
 export function Sidebar({
   collapsed,
@@ -45,18 +64,44 @@ export function Sidebar({
   const navigate = useSmoothNavigate();
   const { isNavigating, targetPath } = useNavigationProgress();
   const {
+    user,
     isAuthenticated,
     isBootstrapping,
     can,
+    canAny,
     canAccessAudit,
     canAccessSystemSettings,
     canAccessMessaging,
   } = useAuth();
 
+  const activeModuleContext: "export" | "hr" = useMemo(() => {
+    if (pathname.startsWith("/hr")) return "hr";
+    if (pathname === "/" || pathname.startsWith("/export")) return "export";
+    const stored = readStoredModuleContext();
+    if (stored) return stored;
+    if (canAccessAnyExport(user)) return "export";
+    if (canAccessAnyHr(user)) return "hr";
+    return "export";
+  }, [pathname, user]);
+
+  useEffect(() => {
+    if (pathname.startsWith("/hr")) {
+      lastModuleContext = "hr";
+      window.sessionStorage.setItem("erp:moduleContext", "hr");
+    } else if (pathname === "/" || pathname.startsWith("/export")) {
+      lastModuleContext = "export";
+      window.sessionStorage.setItem("erp:moduleContext", "export");
+    }
+  }, [pathname]);
+
   // Persistent accordion state — animates open once on first entry, then stays static
   const [openGroups, setOpenGroups] = useState<Record<string, boolean>>(() => ({
     "group-export": sidebarIntroPlayed,
     "group-finance": sidebarIntroPlayed,
+    "group-hr-org": true,
+    "group-hr-time": true,
+    "group-hr-payroll": true,
+    "group-hr-people": true,
     "group-admin": sidebarIntroPlayed,
   }));
   const [introActive, setIntroActive] = useState<boolean>(
@@ -112,14 +157,225 @@ export function Sidebar({
 
   const isActivePath = useCallback(
     (href: string) => {
-      if (href === "/") return pathname === "/";
+      if (href === "/" || href === "/hr" || href === "/hr/payroll") {
+        return pathname === href;
+      }
       return pathname === href || pathname.startsWith(`${href}/`);
     },
     [pathname],
   );
 
   const sections = useMemo(() => {
-    const overviewVisible = can(PERMISSIONS.ExportDashboardView);
+    const adminOps: NavLeaf[] = [
+      {
+        id: "admin-users",
+        label: "Kullanıcılar",
+        icon: "pi pi-user-edit",
+        href: "/admin/users",
+        visible: can(PERMISSIONS.UsersView),
+      },
+      {
+        id: "admin-roles",
+        label: "Roller ve Yetkiler",
+        icon: "pi pi-shield",
+        href: "/admin/roles",
+        visible: can(PERMISSIONS.RolesView),
+      },
+      {
+        id: "admin-audit",
+        label: "İşlem Kayıtları",
+        icon: "pi pi-history",
+        href: "/admin/audit-logs",
+        visible: canAccessAudit,
+      },
+      {
+        id: "admin-system-settings",
+        label: "Sistem Ayarları",
+        icon: "pi pi-sliders-h",
+        href: "/admin/system-settings",
+        visible: canAccessSystemSettings,
+      },
+      {
+        id: "admin-messaging",
+        label: "Mesajlaşma Altyapısı",
+        icon: "pi pi-server",
+        href: "/admin/messaging",
+        visible: canAccessMessaging,
+      },
+    ].filter((item) => item.visible);
+
+    if (activeModuleContext === "hr") {
+      const topLeaves: NavLeaf[] = [
+        {
+          id: "hr-dashboard",
+          label: "İK Özeti",
+          icon: "pi pi-chart-line",
+          href: "/hr",
+          visible: can(PERMISSIONS.HrDashboardView),
+        },
+        {
+          id: "hr-me",
+          label: "Self-Servis Profilim",
+          icon: "pi pi-id-card",
+          href: "/hr/me",
+          visible: can(PERMISSIONS.HrSelfServiceAccess),
+        },
+      ].filter((item) => item.visible);
+
+      const hrOrg: NavLeaf[] = [
+        {
+          id: "hr-organization",
+          label: "Organizasyon Yapısı",
+          icon: "pi pi-sitemap",
+          href: "/hr/organization",
+          visible: can(PERMISSIONS.HrOrganizationView),
+        },
+        {
+          id: "hr-employees",
+          label: "Personel Listesi",
+          icon: "pi pi-users",
+          href: "/hr/employees",
+          visible: can(PERMISSIONS.HrEmployeesView),
+        },
+        {
+          id: "hr-assets",
+          label: "Zimmet & Araç Takibi",
+          icon: "pi pi-desktop",
+          href: "/hr/assets",
+          visible: can(PERMISSIONS.HrAssetsView),
+        },
+      ].filter((item) => item.visible);
+
+      const hrTime: NavLeaf[] = [
+        {
+          id: "hr-timesheets",
+          label: "Puantaj & Vardiya",
+          icon: "pi pi-clock",
+          href: "/hr/timesheets",
+          visible: can(PERMISSIONS.HrTimesheetsView),
+        },
+        {
+          id: "hr-leaves",
+          label: "İzin Yönetimi",
+          icon: "pi pi-calendar-minus",
+          href: "/hr/leaves",
+          visible: canAny([
+            PERMISSIONS.HrLeavesView,
+            PERMISSIONS.HrLeavesRequest,
+          ]),
+        },
+      ].filter((item) => item.visible);
+
+      const hrPayroll: NavLeaf[] = [
+        {
+          id: "hr-payroll",
+          label: "Bordro & Kesintiler",
+          icon: "pi pi-wallet",
+          href: "/hr/payroll",
+          visible: canAny([
+            PERMISSIONS.HrPayrollView,
+            PERMISSIONS.HrDeductionsView,
+          ]),
+        },
+        {
+          id: "hr-payroll-sim",
+          label: "2026 Bordro Simülatörü",
+          icon: "pi pi-calculator",
+          href: "/hr/payroll/simulator",
+          visible: can(PERMISSIONS.HrPayrollSimulate),
+        },
+        {
+          id: "hr-finance",
+          label: "Finans & Muhasebe",
+          icon: "pi pi-building-columns",
+          href: "/hr/finance",
+          visible: can(PERMISSIONS.HrFinanceView),
+        },
+      ].filter((item) => item.visible);
+
+      const hrPeople: NavLeaf[] = [
+        {
+          id: "hr-lifecycle",
+          label: "İşe Alım & Yaşam Döngüsü",
+          icon: "pi pi-user-plus",
+          href: "/hr/lifecycle",
+          visible: canAny([
+            PERMISSIONS.HrRecruitmentView,
+            PERMISSIONS.HrLifecycleView,
+          ]),
+        },
+        {
+          id: "hr-engagement",
+          label: "Performans & Anketler",
+          icon: "pi pi-star",
+          href: "/hr/engagement",
+          visible: canAny([
+            PERMISSIONS.HrPerformanceView,
+            PERMISSIONS.HrSurveysView,
+          ]),
+        },
+      ].filter((item) => item.visible);
+
+      const groups: NavGroup[] = [];
+      if (hrOrg.length > 0) {
+        groups.push({
+          id: "group-hr-org",
+          label: "Organizasyon & Personel",
+          icon: "pi pi-sitemap",
+          items: hrOrg,
+        });
+      }
+      if (hrTime.length > 0) {
+        groups.push({
+          id: "group-hr-time",
+          label: "Puantaj & İzin",
+          icon: "pi pi-clock",
+          items: hrTime,
+        });
+      }
+      if (hrPayroll.length > 0) {
+        groups.push({
+          id: "group-hr-payroll",
+          label: "Bordro & Finans",
+          icon: "pi pi-wallet",
+          items: hrPayroll,
+        });
+      }
+      if (hrPeople.length > 0) {
+        groups.push({
+          id: "group-hr-people",
+          label: "Yaşam Döngüsü & Deneyim",
+          icon: "pi pi-star",
+          items: hrPeople,
+        });
+      }
+      if (adminOps.length > 0) {
+        groups.push({
+          id: "group-admin",
+          label: "Sistem Yönetimi",
+          icon: "pi pi-cog",
+          items: adminOps,
+        });
+      }
+
+      return {
+        topLeaves,
+        groups,
+        allLeaves: [...topLeaves, ...hrOrg, ...hrTime, ...hrPayroll, ...hrPeople, ...adminOps],
+      };
+    }
+
+    const topLeaves: NavLeaf[] = can(PERMISSIONS.ExportDashboardView)
+      ? [
+          {
+            id: "overview",
+            label: "Ana Sayfa",
+            icon: "pi pi-home",
+            href: "/",
+            visible: true,
+          },
+        ]
+      : [];
 
     const exportOps: NavLeaf[] = [
       {
@@ -190,44 +446,6 @@ export function Sidebar({
       },
     ].filter((item) => item.visible);
 
-    const adminOps: NavLeaf[] = [
-      {
-        id: "admin-users",
-        label: "Kullanıcılar",
-        icon: "pi pi-user-edit",
-        href: "/admin/users",
-        visible: can(PERMISSIONS.UsersView),
-      },
-      {
-        id: "admin-roles",
-        label: "Roller ve Yetkiler",
-        icon: "pi pi-shield",
-        href: "/admin/roles",
-        visible: can(PERMISSIONS.RolesView),
-      },
-      {
-        id: "admin-audit",
-        label: "İşlem Kayıtları",
-        icon: "pi pi-history",
-        href: "/admin/audit-logs",
-        visible: canAccessAudit,
-      },
-      {
-        id: "admin-system-settings",
-        label: "Sistem Ayarları",
-        icon: "pi pi-sliders-h",
-        href: "/admin/system-settings",
-        visible: canAccessSystemSettings,
-      },
-      {
-        id: "admin-messaging",
-        label: "Mesajlaşma Altyapısı",
-        icon: "pi pi-server",
-        href: "/admin/messaging",
-        visible: canAccessMessaging,
-      },
-    ].filter((item) => item.visible);
-
     const groups: NavGroup[] = [];
     if (exportOps.length > 0) {
       groups.push({
@@ -254,62 +472,56 @@ export function Sidebar({
       });
     }
 
-    return { overviewVisible, exportOps, financeOps, adminOps, groups };
+    return {
+      topLeaves,
+      groups,
+      allLeaves: [...topLeaves, ...exportOps, ...financeOps, ...adminOps],
+    };
   }, [
+    activeModuleContext,
     can,
+    canAny,
     canAccessAudit,
     canAccessSystemSettings,
     canAccessMessaging,
   ]);
 
-  const collapsedItems = useMemo<NavLeaf[]>(() => {
-    const list: NavLeaf[] = [];
-    if (sections.overviewVisible) {
-      list.push({
-        id: "overview",
-        label: "Ana Sayfa",
-        icon: "pi pi-home",
-        href: "/",
-        visible: true,
-      });
-    }
-    return [
-      ...list,
-      ...sections.exportOps,
-      ...sections.financeOps,
-      ...sections.adminOps,
-    ];
-  }, [sections]);
+  const collapsedItems = sections.allLeaves;
+
+  const brandHref =
+    activeModuleContext === "hr"
+      ? (getFirstHrRoute(user) ?? "/hr")
+      : (getFirstExportRoute(user) ?? "/");
+  const brandLabel = activeModuleContext === "hr" ? "ERP · İK" : "ERP";
 
   const renderExpandedNav = () => (
     <div className="space-y-0.5">
-      {sections.overviewVisible ? (
-        (() => {
-          const active = isActivePath("/");
-          const pending = isNavigating && targetPath === "/";
-          return (
-            <button
-              type="button"
-              onMouseEnter={() => router.prefetch("/")}
-              onClick={() => navigateTo("/", "Ana Sayfa")}
-              className={`group flex w-full cursor-pointer items-center gap-2.5 rounded-lg border-0 px-2.5 py-2 text-left text-[13.5px] transition-colors duration-150 ${
+      {sections.topLeaves.map((leaf) => {
+        const active = isActivePath(leaf.href);
+        const pending = isNavigating && targetPath === leaf.href;
+        return (
+          <button
+            key={leaf.id}
+            type="button"
+            onMouseEnter={() => router.prefetch(leaf.href)}
+            onClick={() => navigateTo(leaf.href, leaf.label)}
+            className={`group flex w-full cursor-pointer items-center gap-2.5 rounded-lg border-0 px-2.5 py-2 text-left text-[13.5px] transition-colors duration-150 ${
+              active || pending
+                ? "bg-white font-semibold text-slate-950 shadow-[0_1px_3px_rgba(15,23,42,0.08)] ring-1 ring-slate-200/90"
+                : "bg-transparent font-medium text-slate-600 hover:bg-slate-200/50 hover:text-slate-900"
+            }`}
+          >
+            <i
+              className={`${pending ? "pi pi-spin pi-spinner" : leaf.icon} shrink-0 text-[13px] transition-colors ${
                 active || pending
-                  ? "bg-white font-semibold text-slate-950 shadow-[0_1px_3px_rgba(15,23,42,0.08)] ring-1 ring-slate-200/90"
-                  : "bg-transparent font-medium text-slate-600 hover:bg-slate-200/50 hover:text-slate-900"
+                  ? "text-blue-600"
+                  : "text-slate-400 group-hover:text-slate-600"
               }`}
-            >
-              <i
-                className={`${pending ? "pi pi-spin pi-spinner" : "pi pi-home"} shrink-0 text-[13px] transition-colors ${
-                  active || pending
-                    ? "text-blue-600"
-                    : "text-slate-400 group-hover:text-slate-600"
-                }`}
-              />
-              <span className="truncate">Ana Sayfa</span>
-            </button>
-          );
-        })()
-      ) : null}
+            />
+            <span className="truncate">{leaf.label}</span>
+          </button>
+        );
+      })}
 
       {sections.groups.map((group) => {
         const isOpen = openGroups[group.id] ?? true;
@@ -399,7 +611,7 @@ export function Sidebar({
   const brandBlock = (isCompact: boolean) => (
     <button
       type="button"
-      onClick={() => navigateTo("/", "Ana Sayfa")}
+      onClick={() => navigateTo(brandHref, activeModuleContext === "hr" ? "İK Özeti" : "Ana Sayfa")}
       className={`flex h-16 w-full cursor-pointer items-center border-0 border-b border-slate-200/80 bg-[#f8fafc] text-left transition-colors hover:bg-slate-100/70 ${
         isCompact ? "justify-center px-2" : "gap-2.5 px-4"
       }`}
@@ -427,7 +639,7 @@ export function Sidebar({
           />
           <span className="h-5 w-px shrink-0 bg-slate-200" />
           <span className="truncate text-[11px] font-semibold uppercase tracking-wider text-slate-500">
-            ERP
+            {brandLabel}
           </span>
         </>
       )}

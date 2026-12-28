@@ -4,6 +4,9 @@ export interface ProblemDetails {
   title: string;
   detail: string;
   errors?: Record<string, string[]>;
+  extensions?: {
+    errors?: Record<string, string[]>;
+  };
 }
 
 export interface GenericResult<T> {
@@ -114,6 +117,15 @@ export interface ApiEndpointManifestDto {
     adminSystemSettings?: EndpointLinkDto;
     chat?: EndpointLinkDto;
     adminMessaging?: EndpointLinkDto;
+    hrDashboard?: EndpointLinkDto;
+    hrOrganization?: EndpointLinkDto;
+    hrEmployees?: EndpointLinkDto;
+    hrTimesheets?: EndpointLinkDto;
+    hrLeaves?: EndpointLinkDto;
+    hrPayroll?: EndpointLinkDto;
+    hrFinance?: EndpointLinkDto;
+    hrLifecycle?: EndpointLinkDto;
+    hrEngagement?: EndpointLinkDto;
   };
 }
 

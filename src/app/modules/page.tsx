@@ -12,8 +12,10 @@ import { BRAND_LOGO_URL, BRAND_NAME } from "@/lib/constants";
 import { getInitials } from "@/lib/formatters";
 import {
   canAccessAnyExport,
+  canAccessAnyHr,
   getFirstAdminRoute,
   getFirstExportRoute,
+  getFirstHrRoute,
 } from "@/lib/rbac";
 
 type ModuleId =
@@ -31,7 +33,7 @@ type ModuleId =
   | "hr";
 
 interface ActiveModuleDef {
-  id: "exports-sales" | "settings";
+  id: "exports-sales" | "hr" | "settings";
   title: string;
   description: string;
   href: string;
@@ -39,7 +41,7 @@ interface ActiveModuleDef {
 }
 
 interface UpcomingModuleDef {
-  id: Exclude<ModuleId, "exports-sales" | "settings">;
+  id: Exclude<ModuleId, "exports-sales" | "hr" | "settings">;
   title: string;
 }
 
@@ -53,7 +55,6 @@ const UPCOMING_MODULES: UpcomingModuleDef[] = [
   { id: "finance", title: "Finans" },
   { id: "accounting", title: "Muhasebe" },
   { id: "reporting", title: "Raporlar" },
-  { id: "hr", title: "İnsan Kaynakları" },
 ];
 
 function ModuleIcon({
@@ -348,20 +349,20 @@ function ModuleIcon({
       return (
         <svg {...shared}>
           <rect
-            x="4.5"
-            y="4.5"
-            width="15"
-            height="16"
-            rx="2.2"
-            fill="#e2e8f0"
-            stroke="#475569"
+            x="4"
+            y="4"
+            width="16"
+            height="16.5"
+            rx="2.5"
+            fill="#d1fae5"
+            stroke="#047857"
             strokeWidth="1.6"
           />
-          <circle cx="12" cy="10" r="2.4" stroke="#475569" strokeWidth="1.5" />
+          <circle cx="12" cy="9.8" r="2.7" fill="#059669" />
           <path
-            d="M8.2 16.5a3.8 3.8 0 0 1 7.6 0"
-            stroke="#475569"
-            strokeWidth="1.5"
+            d="M7.6 17c.5-2.6 2.2-4 4.4-4s3.9 1.4 4.4 4"
+            stroke="#047857"
+            strokeWidth="1.6"
           />
         </svg>
       );
@@ -389,6 +390,19 @@ function ModulesContent() {
         href: exportHref,
         iconBg:
           "border-blue-200 bg-gradient-to-br from-white via-blue-50 to-blue-100/80",
+      });
+    }
+
+    const hrHref = canAccessAnyHr(user) ? getFirstHrRoute(user) : null;
+    if (hrHref) {
+      list.push({
+        id: "hr",
+        title: "İnsan Kaynakları",
+        description:
+          "Personel özlük 360, puantaj, izin, bordro simülatörü, işe alım ve eNPS.",
+        href: hrHref,
+        iconBg:
+          "border-emerald-200 bg-gradient-to-br from-white via-emerald-50 to-emerald-100/80",
       });
     }
 
@@ -478,7 +492,13 @@ function ModulesContent() {
             </h2>
 
             {activeModules.length > 0 ? (
-              <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
+              <div
+                className={`grid grid-cols-1 gap-5 ${
+                  activeModules.length >= 3
+                    ? "md:grid-cols-2 lg:grid-cols-3"
+                    : "md:grid-cols-2"
+                }`}
+              >
                 {activeModules.map((mod) => {
                   const isOpening = openingId === mod.id;
                   return (

@@ -21,6 +21,7 @@ import { useAuth } from "@/features/auth/AuthContext";
 import { getDashboardAlerts } from "@/features/export/dashboard/api";
 import { ALERT_SEVERITY_META, PERMISSIONS } from "@/lib/constants";
 import { formatDate, getInitials } from "@/lib/formatters";
+import { getFirstHrRoute } from "@/lib/rbac";
 import type { AlertItemDto } from "@/types/api";
 
 export interface TopbarProps {
@@ -49,6 +50,18 @@ const ROUTE_LABELS: Record<string, string> = {
   "/admin/audit-logs": "İşlem Kayıtları",
   "/admin/system-settings": "Sistem Ayarları",
   "/admin/messaging": "Mesajlaşma Altyapısı",
+  "/hr": "İnsan Kaynakları",
+  "/hr/me": "Self-Servis Profilim",
+  "/hr/organization": "Organizasyon Yapısı",
+  "/hr/employees": "Personel Listesi",
+  "/hr/assets": "Zimmet & Araç Takibi",
+  "/hr/timesheets": "Puantaj & Vardiya",
+  "/hr/leaves": "İzin Yönetimi",
+  "/hr/payroll": "Bordro & Kesintiler",
+  "/hr/payroll/simulator": "2026 Bordro Simülatörü",
+  "/hr/finance": "Finans & Muhasebe",
+  "/hr/lifecycle": "İşe Alım & Yaşam Döngüsü",
+  "/hr/engagement": "Performans & Anketler",
 };
 
 interface QuickRoute {
@@ -97,6 +110,7 @@ export function Topbar({
     user,
     logout,
     can,
+    canAny,
     canAccessAudit,
     canAccessSystemSettings,
     canAccessMessaging,
@@ -283,6 +297,114 @@ export function Topbar({
           visible: canAccessMessaging,
         },
         {
+          label: "İK Özeti",
+          group: "İnsan Kaynakları",
+          href: "/hr",
+          icon: "pi pi-chart-line",
+          keywords: "ik hr dashboard enps personel devir devamsizlik",
+          visible: can(PERMISSIONS.HrDashboardView),
+        },
+        {
+          label: "Self-Servis Profilim",
+          group: "İnsan Kaynakları",
+          href: "/hr/me",
+          icon: "pi pi-id-card",
+          keywords: "profilim self servis bordro izin zimmet",
+          visible: can(PERMISSIONS.HrSelfServiceAccess),
+        },
+        {
+          label: "Organizasyon Yapısı",
+          group: "İnsan Kaynakları",
+          href: "/hr/organization",
+          icon: "pi pi-sitemap",
+          keywords: "sube departman pozisyon vardiya sablon resmi tatil",
+          visible: can(PERMISSIONS.HrOrganizationView),
+        },
+        {
+          label: "Personel Listesi",
+          group: "İnsan Kaynakları",
+          href: "/hr/employees",
+          icon: "pi pi-users",
+          keywords: "personel calisan ozluk 360 sozlesme belge sertifika",
+          visible: can(PERMISSIONS.HrEmployeesView),
+        },
+        {
+          label: "Zimmet & Araç Takibi",
+          group: "İnsan Kaynakları",
+          href: "/hr/assets",
+          icon: "pi pi-desktop",
+          keywords: "zimmet arac filo laptop telefon iade",
+          visible: can(PERMISSIONS.HrAssetsView),
+        },
+        {
+          label: "Puantaj & Vardiya",
+          group: "İnsan Kaynakları",
+          href: "/hr/timesheets",
+          icon: "pi pi-clock",
+          keywords: "puantaj vardiya devam fazla mesai sgk",
+          visible: can(PERMISSIONS.HrTimesheetsView),
+        },
+        {
+          label: "İzin Yönetimi",
+          group: "İnsan Kaynakları",
+          href: "/hr/leaves",
+          icon: "pi pi-calendar-minus",
+          keywords: "izin yillik rapor ucretsiz ekip uygunluk hak edis",
+          visible: canAny([
+            PERMISSIONS.HrLeavesView,
+            PERMISSIONS.HrLeavesRequest,
+          ]),
+        },
+        {
+          label: "Bordro & Kesintiler",
+          group: "İnsan Kaynakları",
+          href: "/hr/payroll",
+          icon: "pi pi-wallet",
+          keywords: "bordro maas kesinti icra avans prim parametre pdf excel",
+          visible: canAny([
+            PERMISSIONS.HrPayrollView,
+            PERMISSIONS.HrDeductionsView,
+          ]),
+        },
+        {
+          label: "2026 Bordro Simülatörü",
+          group: "İnsan Kaynakları",
+          href: "/hr/payroll/simulator",
+          icon: "pi pi-calculator",
+          keywords: "simulator 2026 brut net vergi dilimi asgari ucret",
+          visible: can(PERMISSIONS.HrPayrollSimulate),
+        },
+        {
+          label: "İK Finans & Muhasebe",
+          group: "İnsan Kaynakları",
+          href: "/hr/finance",
+          icon: "pi pi-building-columns",
+          keywords: "yevmiye muhasebe odeme listesi iban sube gider",
+          visible: can(PERMISSIONS.HrFinanceView),
+        },
+        {
+          label: "İşe Alım & Yaşam Döngüsü",
+          group: "İnsan Kaynakları",
+          href: "/hr/lifecycle",
+          icon: "pi pi-user-plus",
+          keywords: "ise alim ilan aday mulakat onboarding offboarding cikis",
+          visible: canAny([
+            PERMISSIONS.HrRecruitmentView,
+            PERMISSIONS.HrLifecycleView,
+          ]),
+        },
+        {
+          label: "Performans & Anketler",
+          group: "İnsan Kaynakları",
+          href: "/hr/engagement",
+          icon: "pi pi-star",
+          keywords: "performans hedef degerlendirme enps anket anonim",
+          visible: canAny([
+            PERMISSIONS.HrPerformanceView,
+            PERMISSIONS.HrSurveysView,
+          ]),
+        },
+        {
           label: "Bölüm Seçimi",
           group: "Genel",
           href: "/modules",
@@ -291,7 +413,7 @@ export function Topbar({
           visible: true,
         },
       ].filter((r) => r.visible),
-    [can, canAccessAudit, canAccessSystemSettings, canAccessMessaging],
+    [can, canAny, canAccessAudit, canAccessSystemSettings, canAccessMessaging],
   );
 
   const filteredQuickRoutes = useMemo(() => {
@@ -305,14 +427,21 @@ export function Topbar({
     );
   }, [quickRoutes, searchQuery]);
 
-  const homeItem = useMemo<MenuItem>(
-    () => ({
+  const homeItem = useMemo<MenuItem>(() => {
+    if (pathname.startsWith("/hr")) {
+      const hrHome = getFirstHrRoute(user) ?? "/hr";
+      return {
+        icon: "pi pi-home",
+        ariaLabel: "İK Özeti",
+        command: () => navigate(hrHome, "İK Özeti"),
+      };
+    }
+    return {
       icon: "pi pi-home",
       ariaLabel: "Genel Özet",
       command: () => navigate("/", "Genel Özet"),
-    }),
-    [navigate],
-  );
+    };
+  }, [navigate, pathname, user]);
 
   const breadcrumbItems = useMemo<MenuItem[]>(() => {
     if (!pathname || pathname === "/") {

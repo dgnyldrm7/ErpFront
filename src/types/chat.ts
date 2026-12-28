@@ -18,7 +18,11 @@ export type SystemRole =
   | "Admin"
   | "ExportManager"
   | "ExportSpecialist"
+  | "HrManager"
+  | "HrSpecialist"
+  | "DepartmentManager"
   | "Finance"
+  | "Employee"
   | "Viewer";
 
 export const CHAT_GENERAL_ROOM_KEY = "general" as const;

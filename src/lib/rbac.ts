@@ -82,3 +82,53 @@ export function getFirstExportRoute(user: CurrentUserDto | null): string | null 
   return null;
 }
 
+export function canAccessAnyHr(user: CurrentUserDto | null): boolean {
+  return canAny(user, [
+    PERMISSIONS.HrDashboardView,
+    PERMISSIONS.HrSelfServiceAccess,
+    PERMISSIONS.HrOrganizationView,
+    PERMISSIONS.HrEmployeesView,
+    PERMISSIONS.HrContractsView,
+    PERMISSIONS.HrAssetsView,
+    PERMISSIONS.HrTimesheetsView,
+    PERMISSIONS.HrLeavesView,
+    PERMISSIONS.HrLeavesRequest,
+    PERMISSIONS.HrPayrollView,
+    PERMISSIONS.HrPayrollSimulate,
+    PERMISSIONS.HrDeductionsView,
+    PERMISSIONS.HrFinanceView,
+    PERMISSIONS.HrRecruitmentView,
+    PERMISSIONS.HrLifecycleView,
+    PERMISSIONS.HrPerformanceView,
+    PERMISSIONS.HrSurveysView,
+  ]);
+}
+
+export function getFirstHrRoute(user: CurrentUserDto | null): string | null {
+  if (can(user, PERMISSIONS.HrDashboardView)) return "/hr";
+  if (can(user, PERMISSIONS.HrSelfServiceAccess)) return "/hr/me";
+  if (can(user, PERMISSIONS.HrEmployeesView)) return "/hr/employees";
+  if (canAny(user, [PERMISSIONS.HrLeavesView, PERMISSIONS.HrLeavesRequest])) {
+    return "/hr/leaves";
+  }
+  if (can(user, PERMISSIONS.HrTimesheetsView)) return "/hr/timesheets";
+  if (canAny(user, [PERMISSIONS.HrPayrollView, PERMISSIONS.HrDeductionsView])) {
+    return "/hr/payroll";
+  }
+  if (can(user, PERMISSIONS.HrPayrollSimulate)) return "/hr/payroll/simulator";
+  if (can(user, PERMISSIONS.HrFinanceView)) return "/hr/finance";
+  if (
+    canAny(user, [PERMISSIONS.HrRecruitmentView, PERMISSIONS.HrLifecycleView])
+  ) {
+    return "/hr/lifecycle";
+  }
+  if (
+    canAny(user, [PERMISSIONS.HrPerformanceView, PERMISSIONS.HrSurveysView])
+  ) {
+    return "/hr/engagement";
+  }
+  if (can(user, PERMISSIONS.HrOrganizationView)) return "/hr/organization";
+  if (can(user, PERMISSIONS.HrAssetsView)) return "/hr/assets";
+  return null;
+}
+

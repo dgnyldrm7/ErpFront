@@ -23,11 +23,24 @@ export class ApiError extends Error {
   }
 }
 
+function extractProblemErrors(
+  pd?: ProblemDetails | null,
+): Record<string, string[]> | undefined {
+  if (!pd) return undefined;
+  const direct = pd.errors;
+  const ext = pd.extensions?.errors;
+  if (direct && ext) return { ...ext, ...direct };
+  return direct ?? ext;
+}
+
 function isProblemDetails(data: unknown): data is ProblemDetails {
   return (
     typeof data === "object" &&
     data !== null &&
-    ("detail" in data || "title" in data || "errors" in data)
+    ("detail" in data ||
+      "title" in data ||
+      "errors" in data ||
+      "extensions" in data)
   );
 }
 
@@ -263,7 +276,7 @@ export function extractApiError(error: unknown): ApiError {
           data.errorMessage ?? pd?.detail ?? error.message,
           resolvedStatus,
         ),
-        errors: pd?.errors,
+        errors: extractProblemErrors(pd),
       });
     }
 
@@ -273,7 +286,7 @@ export function extractApiError(error: unknown): ApiError {
         status: resolvedStatus,
         title: localizeErrorTitle(data.title, resolvedStatus),
         detail: localizeErrorMessage(data.detail, resolvedStatus),
-        errors: data.errors,
+        errors: extractProblemErrors(data),
       });
     }
 
@@ -312,7 +325,7 @@ export async function extractBlobApiError(error: unknown): Promise<ApiError> {
             status: resolvedStatus,
             title: localizeErrorTitle(parsed.title, resolvedStatus),
             detail: localizeErrorMessage(parsed.detail, resolvedStatus),
-            errors: parsed.errors,
+            errors: extractProblemErrors(parsed),
           });
         }
         if (isGenericResult(parsed)) {
@@ -327,7 +340,7 @@ export async function extractBlobApiError(error: unknown): Promise<ApiError> {
               parsed.errorMessage ?? parsed.problemDetails?.detail,
               resolvedStatus,
             ),
-            errors: parsed.problemDetails?.errors,
+            errors: extractProblemErrors(parsed.problemDetails),
           });
         }
       }
