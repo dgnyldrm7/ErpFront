@@ -40,19 +40,6 @@ interface NavGroup {
 }
 
 let sidebarIntroPlayed = false;
-let lastModuleContext: "export" | "hr" | null = null;
-
-function readStoredModuleContext(): "export" | "hr" | null {
-  if (lastModuleContext) return lastModuleContext;
-  if (typeof window !== "undefined") {
-    const stored = window.sessionStorage.getItem("erp:moduleContext");
-    if (stored === "export" || stored === "hr") {
-      lastModuleContext = stored;
-      return stored;
-    }
-  }
-  return null;
-}
 
 export function Sidebar({
   collapsed,
@@ -74,25 +61,36 @@ export function Sidebar({
     canAccessMessaging,
   } = useAuth();
 
+  const [storedContext, setStoredContext] = useState<"export" | "hr" | null>(
+    null,
+  );
+
+  useEffect(() => {
+    const syncTimer = window.setTimeout(() => {
+      if (pathname.startsWith("/hr")) {
+        setStoredContext("hr");
+        window.sessionStorage.setItem("erp:moduleContext", "hr");
+      } else if (pathname === "/" || pathname.startsWith("/export")) {
+        setStoredContext("export");
+        window.sessionStorage.setItem("erp:moduleContext", "export");
+      } else {
+        const stored = window.sessionStorage.getItem("erp:moduleContext");
+        if (stored === "export" || stored === "hr") {
+          setStoredContext(stored);
+        }
+      }
+    }, 0);
+    return () => window.clearTimeout(syncTimer);
+  }, [pathname]);
+
   const activeModuleContext: "export" | "hr" = useMemo(() => {
     if (pathname.startsWith("/hr")) return "hr";
     if (pathname === "/" || pathname.startsWith("/export")) return "export";
-    const stored = readStoredModuleContext();
-    if (stored) return stored;
+    if (storedContext) return storedContext;
     if (canAccessAnyExport(user)) return "export";
     if (canAccessAnyHr(user)) return "hr";
     return "export";
-  }, [pathname, user]);
-
-  useEffect(() => {
-    if (pathname.startsWith("/hr")) {
-      lastModuleContext = "hr";
-      window.sessionStorage.setItem("erp:moduleContext", "hr");
-    } else if (pathname === "/" || pathname.startsWith("/export")) {
-      lastModuleContext = "export";
-      window.sessionStorage.setItem("erp:moduleContext", "export");
-    }
-  }, [pathname]);
+  }, [pathname, storedContext, user]);
 
   // Persistent accordion state — animates open once on first entry, then stays static
   const [openGroups, setOpenGroups] = useState<Record<string, boolean>>(() => ({
@@ -212,13 +210,6 @@ export function Sidebar({
           icon: "pi pi-chart-line",
           href: "/hr",
           visible: can(PERMISSIONS.HrDashboardView),
-        },
-        {
-          id: "hr-me",
-          label: "Self-Servis Profilim",
-          icon: "pi pi-id-card",
-          href: "/hr/me",
-          visible: can(PERMISSIONS.HrSelfServiceAccess),
         },
       ].filter((item) => item.visible);
 

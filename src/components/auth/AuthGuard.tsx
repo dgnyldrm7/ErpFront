@@ -58,35 +58,24 @@ export function AuthGuard({ children }: { children: ReactNode }) {
     }
   }, [isAuthenticated, isBootstrapping, manifestError, router]);
 
-  return (
-    <>
-      {!canShowContent ? (
-        isBootstrapping ? (
-          <CorporateSplashLoader statusText="Sunucuya bağlanılıyor..." />
-        ) : manifestError ? (
-          <SystemStatusView
-            variant="server-unreachable"
-            technicalDetail={manifestError}
-            endpointUrl={getDiscoveryUrl()}
-            onRetry={() => void retryManifest()}
-            secondaryAction={{
-              label: "Giriş Ekranı",
-              icon: "pi pi-sign-in",
-              onClick: () => router.push("/login"),
-            }}
-            showBackButton={false}
-          />
-        ) : (
-          <CorporateSplashLoader statusText="Yönlendiriliyor..." />
-        )
-      ) : null}
-
-      <div
-        className={canShowContent ? undefined : "hidden"}
-        aria-hidden={!canShowContent}
-      >
-        {children}
-      </div>
-    </>
+  return canShowContent ? (
+    <>{children}</>
+  ) : isBootstrapping ? (
+    <CorporateSplashLoader statusText="Sunucuya bağlanılıyor..." />
+  ) : manifestError ? (
+    <SystemStatusView
+      variant="server-unreachable"
+      technicalDetail={manifestError}
+      endpointUrl={getDiscoveryUrl()}
+      onRetry={() => void retryManifest()}
+      secondaryAction={{
+        label: "Giriş Ekranı",
+        icon: "pi pi-sign-in",
+        onClick: () => router.push("/login"),
+      }}
+      showBackButton={false}
+    />
+  ) : (
+    <CorporateSplashLoader statusText="Yönlendiriliyor..." />
   );
 }

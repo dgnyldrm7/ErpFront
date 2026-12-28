@@ -39,6 +39,10 @@ http.interceptors.response.use(
     return res;
   },
   async (error: AxiosError) => {
+    if (axios.isCancel(error) || error.code === "ERR_CANCELED") {
+      return Promise.reject(error);
+    }
+
     const status = error.response?.status;
     if (!error.response) {
       serverStatus.markServerUnreachable(

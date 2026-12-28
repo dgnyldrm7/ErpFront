@@ -85,7 +85,6 @@ export function getFirstExportRoute(user: CurrentUserDto | null): string | null 
 export function canAccessAnyHr(user: CurrentUserDto | null): boolean {
   return canAny(user, [
     PERMISSIONS.HrDashboardView,
-    PERMISSIONS.HrSelfServiceAccess,
     PERMISSIONS.HrOrganizationView,
     PERMISSIONS.HrEmployeesView,
     PERMISSIONS.HrContractsView,
@@ -106,7 +105,6 @@ export function canAccessAnyHr(user: CurrentUserDto | null): boolean {
 
 export function getFirstHrRoute(user: CurrentUserDto | null): string | null {
   if (can(user, PERMISSIONS.HrDashboardView)) return "/hr";
-  if (can(user, PERMISSIONS.HrSelfServiceAccess)) return "/hr/me";
   if (can(user, PERMISSIONS.HrEmployeesView)) return "/hr/employees";
   if (canAny(user, [PERMISSIONS.HrLeavesView, PERMISSIONS.HrLeavesRequest])) {
     return "/hr/leaves";

@@ -1,12 +1,15 @@
 "use client";
 
-import { Suspense, useMemo, useState } from "react";
+import { Suspense, useMemo } from "react";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { Avatar } from "primereact/avatar";
 import { AuthGuard } from "@/components/auth/AuthGuard";
 import { ConnectivityBanner } from "@/components/layout/ConnectivityBanner";
-import { useSmoothNavigate } from "@/components/layout/NavigationProgress";
+import {
+  useNavigationProgress,
+  useSmoothNavigate,
+} from "@/components/layout/NavigationProgress";
 import { useAuth } from "@/features/auth/AuthContext";
 import { BRAND_LOGO_URL, BRAND_NAME } from "@/lib/constants";
 import { getInitials } from "@/lib/formatters";
@@ -372,8 +375,8 @@ function ModuleIcon({
 function ModulesContent() {
   const router = useRouter();
   const navigate = useSmoothNavigate();
+  const { isNavigating, targetPath } = useNavigationProgress();
   const { user, logout } = useAuth();
-  const [openingId, setOpeningId] = useState<string | null>(null);
 
   const activeModules = useMemo<ActiveModuleDef[]>(() => {
     const list: ActiveModuleDef[] = [];
@@ -423,8 +426,7 @@ function ModulesContent() {
   }, [user]);
 
   const handleOpenModule = (mod: ActiveModuleDef) => {
-    if (openingId) return;
-    setOpeningId(mod.id);
+    if (isNavigating) return;
     navigate(mod.href, mod.title);
   };
 
@@ -500,21 +502,22 @@ function ModulesContent() {
                 }`}
               >
                 {activeModules.map((mod) => {
-                  const isOpening = openingId === mod.id;
+                  const isOpening = isNavigating && targetPath === mod.href;
+                  const anyOpening = isNavigating;
                   return (
                     <button
                       key={mod.id}
                       type="button"
                       onMouseEnter={() => router.prefetch(mod.href)}
                       onClick={() => handleOpenModule(mod)}
-                      disabled={Boolean(openingId && !isOpening)}
+                      disabled={anyOpening && !isOpening}
                       aria-busy={isOpening}
                       className={`group flex h-full cursor-pointer flex-col rounded-2xl border bg-white p-7 text-left shadow-xs transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${
                         isOpening
                           ? "border-blue-500 ring-2 ring-blue-500/30"
                           : "border-slate-200 hover:-translate-y-0.5 hover:border-blue-400 hover:shadow-md"
                       } ${
-                        openingId && !isOpening ? "opacity-60" : ""
+                        anyOpening && !isOpening ? "opacity-60" : ""
                       }`}
                     >
                       <div className="flex items-center gap-4">

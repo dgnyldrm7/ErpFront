@@ -1,7 +1,12 @@
 "use client";
 
-import { useMemo, useRef, useState } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useEffect, useMemo, useRef, useState } from "react";
+import {
+  keepPreviousData,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
 import { Button } from "primereact/button";
 import { Column } from "primereact/column";
 import { confirmDialog } from "primereact/confirmdialog";
@@ -35,7 +40,7 @@ import {
   PERMISSIONS,
   STOCK_FORMAT_LABELS,
 } from "@/lib/constants";
-import { showApiErrorToast } from "@/lib/errors";
+import { ApiError, showApiErrorToast } from "@/lib/errors";
 import { formatCurrency, formatDateTime, formatNumber } from "@/lib/formatters";
 import { supplierStockItemSchema, validateWithZod } from "@/lib/zod";
 import { showGlobalToast } from "@/app/providers";
@@ -78,6 +83,23 @@ function SupplierStocksContent() {
   const [colorFilter, setColorFilter] = useState("");
   const [minQtyFilter, setMinQtyFilter] = useState<number | null>(null);
 
+  const [debouncedFilters, setDebouncedFilters] = useState({
+    search: "",
+    supplierFilter: "",
+    colorFilter: "",
+  });
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      setDebouncedFilters({
+        search: search.trim(),
+        supplierFilter: supplierFilter.trim(),
+        colorFilter: colorFilter.trim(),
+      });
+    }, 300);
+    return () => window.clearTimeout(timer);
+  }, [search, supplierFilter, colorFilter]);
+
   // Imports list state
   const [importPage, setImportPage] = useState(0);
   const [importRows, setImportRows] = useState(10);
@@ -105,17 +127,37 @@ function SupplierStocksContent() {
     queryKey: [
       "export",
       "supplier-stocks",
-      { page, rows, search, supplierFilter, colorFilter, minQtyFilter },
+      {
+        page,
+        rows,
+        search: debouncedFilters.search,
+        supplierFilter: debouncedFilters.supplierFilter,
+        colorFilter: debouncedFilters.colorFilter,
+        minQtyFilter,
+      },
     ],
-    queryFn: () =>
-      getSupplierStocks({
-        pageNumber: page + 1,
-        pageSize: rows,
-        search: search.trim() || undefined,
-        supplierName: supplierFilter.trim() || undefined,
-        color: colorFilter.trim() || undefined,
-        minQuantity: minQtyFilter ?? undefined,
-      }),
+    queryFn: ({ signal }) =>
+      getSupplierStocks(
+        {
+          pageNumber: page + 1,
+          pageSize: rows,
+          search: debouncedFilters.search || undefined,
+          supplierName: debouncedFilters.supplierFilter || undefined,
+          color: debouncedFilters.colorFilter || undefined,
+          minQuantity: minQtyFilter ?? undefined,
+        },
+        signal,
+      ),
+    placeholderData: keepPreviousData,
+    retry: (failureCount, error) => {
+      if (
+        error instanceof ApiError &&
+        [400, 401, 403, 404].includes(error.status)
+      ) {
+        return false;
+      }
+      return failureCount < 2;
+    },
   });
 
   const importsQuery = useQuery({
@@ -353,6 +395,16 @@ function SupplierStocksContent() {
         </div>
 
         <div className="flex flex-wrap gap-2">
+          <Button
+            type="button"
+            label="Yenile"
+            icon="pi pi-refresh"
+            severity="secondary"
+            outlined
+            size="small"
+            loading={stocksQuery.isFetching}
+            onClick={() => void stocksQuery.refetch()}
+          />
           {canImport ? (
             <Button
               type="button"
@@ -384,6 +436,25 @@ function SupplierStocksContent() {
       <div className="rounded-xl border border-slate-200 bg-white p-4">
         <TabView>
           <TabPanel header="Stok Kalemleri">
+            {stocksQuery.isError && stocksQuery.data ? (
+              <div className="mb-3 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-amber-200 bg-amber-50 px-4 py-2.5 text-sm text-amber-900">
+                <span className="flex items-center gap-2">
+                  <i className="pi pi-exclamation-triangle text-amber-600" />
+                  Stok listesi güncellenirken hata oluştu. Önceki veriler
+                  gösteriliyor.
+                </span>
+                <Button
+                  type="button"
+                  label="Tekrar Dene"
+                  icon="pi pi-refresh"
+                  severity="warning"
+                  size="small"
+                  outlined
+                  loading={stocksQuery.isFetching}
+                  onClick={() => void stocksQuery.refetch()}
+                />
+              </div>
+            ) : null}
             {stocksQuery.isError && !stocksQuery.data ? (
               <QueryErrorState
                 error={stocksQuery.error}

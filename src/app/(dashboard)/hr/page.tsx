@@ -61,7 +61,7 @@ function HrDashboardContent() {
     if (!data) return base;
     return [
       ...base,
-      ...data.headcountByBranch.map((b) => ({
+      ...(data.headcountByBranch ?? []).map((b) => ({
         value: b.branchId,
         label: b.branchName,
       })),
@@ -72,7 +72,7 @@ function HrDashboardContent() {
     if (!data) return 0;
     if (selectedBranchId === "all") return data.totalActiveEmployees;
     return (
-      data.headcountByBranch.find((b) => b.branchId === selectedBranchId)
+      (data.headcountByBranch ?? []).find((b) => b.branchId === selectedBranchId)
         ?.activeEmployees ?? data.totalActiveEmployees
     );
   }, [data, selectedBranchId]);
@@ -153,7 +153,7 @@ function HrDashboardContent() {
     () =>
       Math.max(
         1,
-        ...(data?.headcountByDepartment.map((d) => d.activeEmployees) ?? [1]),
+        ...(data?.headcountByDepartment ?? []).map((d) => d.activeEmployees),
       ),
     [data],
   );
@@ -502,7 +502,7 @@ function HrDashboardContent() {
                 Departman Dağılımı
               </h2>
               <HrPill tone="slate" size="xs">
-                {data.headcountByDepartment.length} departman
+                {(data.headcountByDepartment ?? []).length} departman
               </HrPill>
             </div>
             <div className="overflow-x-auto">
@@ -516,7 +516,7 @@ function HrDashboardContent() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
-                  {data.headcountByDepartment.length === 0 ? (
+                  {(data.headcountByDepartment ?? []).length === 0 ? (
                     <tr>
                       <td
                         colSpan={4}
@@ -526,7 +526,7 @@ function HrDashboardContent() {
                       </td>
                     </tr>
                   ) : (
-                    data.headcountByDepartment.map((dept) => {
+                    (data.headcountByDepartment ?? []).map((dept) => {
                       const sharePct = Math.round(
                         (dept.activeEmployees / totalDeptCount) * 100,
                       );

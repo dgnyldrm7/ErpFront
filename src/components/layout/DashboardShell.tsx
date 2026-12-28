@@ -2,17 +2,17 @@
 
 import { Suspense, useState } from "react";
 import type { ReactNode } from "react";
+import { usePathname } from "next/navigation";
 import { ConnectivityBanner } from "@/components/layout/ConnectivityBanner";
-import { useNavigationProgress } from "@/components/layout/NavigationProgress";
 import { Sidebar } from "@/components/layout/Sidebar";
 import { Topbar } from "@/components/layout/Topbar";
 
 function DashboardMainContent({ children }: { children: ReactNode }) {
-  const { currentPath } = useNavigationProgress();
+  const pathname = usePathname();
 
   return (
     <main className="relative flex-1 p-4 md:p-6">
-      <div key={currentPath || "initial"} className="erp-page-enter">
+      <div key={pathname} className="erp-page-enter">
         {children}
       </div>
     </main>
@@ -48,7 +48,13 @@ export function DashboardShell({ children }: { children: ReactNode }) {
 
         <ConnectivityBanner />
 
-        <DashboardMainContent>{children}</DashboardMainContent>
+        <Suspense
+          fallback={
+            <main className="relative flex-1 p-4 md:p-6">{children}</main>
+          }
+        >
+          <DashboardMainContent>{children}</DashboardMainContent>
+        </Suspense>
       </div>
     </div>
   );

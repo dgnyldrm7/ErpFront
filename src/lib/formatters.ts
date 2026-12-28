@@ -2,16 +2,28 @@ import type { CurrencyType } from "@/types/api";
 
 export function formatCurrency(
   value: number | null | undefined,
-  currency: CurrencyType = "TRY",
+  currency: CurrencyType | string | null | undefined = "TRY",
   decimals = 2,
 ): string {
   const numeric = typeof value === "number" && Number.isFinite(value) ? value : 0;
-  return new Intl.NumberFormat("tr-TR", {
-    style: "currency",
-    currency,
-    minimumFractionDigits: decimals,
-    maximumFractionDigits: decimals,
-  }).format(numeric);
+  const rawCode = typeof currency === "string" ? currency.trim().toUpperCase() : "";
+  const normalizedCode =
+    rawCode === "TL" ? "TRY" : /^[A-Z]{3}$/.test(rawCode) ? rawCode : "TRY";
+
+  try {
+    return new Intl.NumberFormat("tr-TR", {
+      style: "currency",
+      currency: normalizedCode,
+      minimumFractionDigits: decimals,
+      maximumFractionDigits: decimals,
+    }).format(numeric);
+  } catch {
+    const formatted = new Intl.NumberFormat("tr-TR", {
+      minimumFractionDigits: decimals,
+      maximumFractionDigits: decimals,
+    }).format(numeric);
+    return `${formatted} ${normalizedCode}`;
+  }
 }
 
 export function formatNumber(

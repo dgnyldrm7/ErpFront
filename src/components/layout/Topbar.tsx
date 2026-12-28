@@ -51,7 +51,6 @@ const ROUTE_LABELS: Record<string, string> = {
   "/admin/system-settings": "Sistem Ayarları",
   "/admin/messaging": "Mesajlaşma Altyapısı",
   "/hr": "İnsan Kaynakları",
-  "/hr/me": "Self-Servis Profilim",
   "/hr/organization": "Organizasyon Yapısı",
   "/hr/employees": "Personel Listesi",
   "/hr/assets": "Zimmet & Araç Takibi",
@@ -303,14 +302,6 @@ export function Topbar({
           icon: "pi pi-chart-line",
           keywords: "ik hr dashboard enps personel devir devamsizlik",
           visible: can(PERMISSIONS.HrDashboardView),
-        },
-        {
-          label: "Self-Servis Profilim",
-          group: "İnsan Kaynakları",
-          href: "/hr/me",
-          icon: "pi pi-id-card",
-          keywords: "profilim self servis bordro izin zimmet",
-          visible: can(PERMISSIONS.HrSelfServiceAccess),
         },
         {
           label: "Organizasyon Yapısı",

@@ -1,7 +1,12 @@
 "use client";
 
-import { useMemo, useState } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useEffect, useMemo, useState } from "react";
+import {
+  keepPreviousData,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
 import { Button } from "primereact/button";
 import { Checkbox } from "primereact/checkbox";
 import { confirmDialog } from "primereact/confirmdialog";
@@ -26,6 +31,7 @@ import {
 } from "@/features/export/products/api";
 import { CURRENCY_OPTIONS, PERMISSIONS } from "@/lib/constants";
 import {
+  ApiError,
   extractApiError,
   mapValidationErrors,
   showApiErrorToast,
@@ -76,6 +82,25 @@ function ProductsContent() {
   const [hsCodeFilter, setHsCodeFilter] = useState("");
   const [isActiveFilter, setIsActiveFilter] = useState<boolean | null>(null);
 
+  const [debouncedFilters, setDebouncedFilters] = useState({
+    search: "",
+    categoryFilter: "",
+    supplierFilter: "",
+    hsCodeFilter: "",
+  });
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      setDebouncedFilters({
+        search: search.trim(),
+        categoryFilter: categoryFilter.trim(),
+        supplierFilter: supplierFilter.trim(),
+        hsCodeFilter: hsCodeFilter.trim(),
+      });
+    }, 300);
+    return () => window.clearTimeout(timer);
+  }, [search, categoryFilter, supplierFilter, hsCodeFilter]);
+
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [editing, setEditing] = useState<ExportProductDto | null>(null);
   const [form, setForm] = useState<CreateExportProductRequest>(EMPTY_FORM);
@@ -88,23 +113,36 @@ function ProductsContent() {
       {
         page,
         rows,
-        search,
-        categoryFilter,
-        supplierFilter,
-        hsCodeFilter,
+        search: debouncedFilters.search,
+        categoryFilter: debouncedFilters.categoryFilter,
+        supplierFilter: debouncedFilters.supplierFilter,
+        hsCodeFilter: debouncedFilters.hsCodeFilter,
         isActiveFilter,
       },
     ],
-    queryFn: () =>
-      getProducts({
-        pageNumber: page + 1,
-        pageSize: rows,
-        search: search.trim() || undefined,
-        category: categoryFilter.trim() || undefined,
-        supplierName: supplierFilter.trim() || undefined,
-        hsCode: hsCodeFilter.trim() || undefined,
-        isActive: isActiveFilter ?? undefined,
-      }),
+    queryFn: ({ signal }) =>
+      getProducts(
+        {
+          pageNumber: page + 1,
+          pageSize: rows,
+          search: debouncedFilters.search || undefined,
+          category: debouncedFilters.categoryFilter || undefined,
+          supplierName: debouncedFilters.supplierFilter || undefined,
+          hsCode: debouncedFilters.hsCodeFilter || undefined,
+          isActive: isActiveFilter ?? undefined,
+        },
+        signal,
+      ),
+    placeholderData: keepPreviousData,
+    retry: (failureCount, error) => {
+      if (
+        error instanceof ApiError &&
+        [400, 401, 403, 404].includes(error.status)
+      ) {
+        return false;
+      }
+      return failureCount < 2;
+    },
   });
 
   const invalidate = () => {
@@ -351,16 +389,47 @@ function ProductsContent() {
             otomatik doldurma için kullanın.
           </p>
         </div>
-        {canManage ? (
+        <div className="flex flex-wrap items-center gap-2">
           <Button
             type="button"
-            label="Yeni Ürün Kartı"
-            icon="pi pi-plus"
+            label="Yenile"
+            icon="pi pi-refresh"
+            severity="secondary"
+            outlined
             size="small"
-            onClick={openCreate}
+            loading={productsQuery.isFetching}
+            onClick={() => void productsQuery.refetch()}
           />
-        ) : null}
+          {canManage ? (
+            <Button
+              type="button"
+              label="Yeni Ürün Kartı"
+              icon="pi pi-plus"
+              size="small"
+              onClick={openCreate}
+            />
+          ) : null}
+        </div>
       </div>
+
+      {productsQuery.isError && productsQuery.data ? (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-amber-200 bg-amber-50 px-4 py-2.5 text-sm text-amber-900">
+          <span className="flex items-center gap-2">
+            <i className="pi pi-exclamation-triangle text-amber-600" />
+            Liste güncellenirken hata oluştu. Önceki veriler gösteriliyor.
+          </span>
+          <Button
+            type="button"
+            label="Tekrar Dene"
+            icon="pi pi-refresh"
+            severity="warning"
+            size="small"
+            outlined
+            loading={productsQuery.isFetching}
+            onClick={() => void productsQuery.refetch()}
+          />
+        </div>
+      ) : null}
 
       {productsQuery.isError && !productsQuery.data ? (
         <QueryErrorState

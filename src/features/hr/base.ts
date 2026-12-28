@@ -47,11 +47,13 @@ export async function resolveHrSectionUrl(section: HrSection): Promise<string> {
   const pathBase = manifest.pathBase
     ? `/${manifest.pathBase.replace(/^\/+|\/+$/g, "")}`
     : "";
-  const prefix = manifest.routePrefix.replace(/^\/+|\/+$/g, "");
+  const prefix = (manifest.routePrefix || "").replace(/^\/+|\/+$/g, "");
   const hrPrefix = (process.env.NEXT_PUBLIC_HR_MODULE_PREFIX || "hr").replace(
     /^\/+|\/+$/g,
     "",
   );
-  return `${base}${pathBase}/${prefix}/${hrPrefix}/${section}`;
+  return [`${base}${pathBase}`, prefix, hrPrefix, section]
+    .filter(Boolean)
+    .join("/");
 }
 

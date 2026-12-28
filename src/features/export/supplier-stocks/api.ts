@@ -54,13 +54,41 @@ export async function deleteStockImport(importId: string): Promise<boolean> {
 
 export async function getSupplierStocks(
   filter?: SupplierStockFilterRequest,
+  signal?: AbortSignal,
 ): Promise<PagedResult<SupplierStockItemDto>> {
   const url = await ensureEndpointUrl("exportSupplierStocks");
-  return unwrapResult(
+  const data = await unwrapResult(
     http.get<GenericResult<PagedResult<SupplierStockItemDto>>>(url, {
       params: cleanQueryParams(filter),
+      signal,
     }),
   );
+
+  const items = Array.isArray(data?.items) ? data.items : [];
+  const totalCount =
+    typeof data?.totalCount === "number" ? data.totalCount : items.length;
+  const pageSize =
+    typeof data?.pageSize === "number" && data.pageSize > 0
+      ? data.pageSize
+      : (filter?.pageSize ?? 20);
+  const pageNumber =
+    typeof data?.pageNumber === "number" && data.pageNumber > 0
+      ? data.pageNumber
+      : (filter?.pageNumber ?? 1);
+  const totalPages =
+    typeof data?.totalPages === "number"
+      ? data.totalPages
+      : Math.max(1, Math.ceil(totalCount / pageSize));
+
+  return {
+    items,
+    totalCount,
+    pageNumber,
+    pageSize,
+    totalPages,
+    hasPreviousPage: Boolean(data?.hasPreviousPage ?? pageNumber > 1),
+    hasNextPage: Boolean(data?.hasNextPage ?? pageNumber < totalPages),
+  };
 }
 
 export async function compareSupplierStocks(
