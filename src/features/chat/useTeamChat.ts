@@ -28,6 +28,12 @@ import {
   extractChatErrorMessage,
   type ChatConnectionState,
 } from "@/lib/chatClient";
+import {
+  ensureChatAudioUnlocked,
+  getChatSoundEnabled,
+  playChatNotificationSound,
+  setChatSoundEnabled,
+} from "@/lib/chatSound";
 import { ensureEndpointUrl } from "@/lib/endpoints";
 import { tokenStore } from "@/lib/tokenStore";
 import { showGlobalToast } from "@/app/providers";
@@ -159,6 +165,7 @@ export interface ChatNotificationItem {
   id: string;
   roomKey: string;
   roomName: string;
+  isDirect: boolean;
   senderKey: string;
   senderFullName: string;
   senderRole: string | null;
@@ -304,6 +311,7 @@ export function useTeamChat({
   const [notifications, setNotifications] = useState<ChatNotificationItem[]>(
     [],
   );
+  const [soundEnabled, setSoundEnabled] = useState<boolean>(true);
   const [sendingRoomKey, setSendingRoomKey] = useState<string | null>(null);
   const [lastIncomingTick, setLastIncomingTick] = useState<{
     roomKey: string;
@@ -317,6 +325,8 @@ export function useTeamChat({
   const activeRoomKeyRef = useRef(activeRoomKey);
   const roomsRef = useRef(rooms);
   const pendingByRoomRef = useRef(pendingByRoom);
+  const seenMessageIdsRef = useRef<Set<string>>(new Set());
+  const soundEnabledRef = useRef<boolean>(true);
   const flushInFlightRef = useRef(false);
   const userRef = useRef(user);
   const isAdminRef = useRef(isAdmin);
@@ -338,6 +348,36 @@ export function useTeamChat({
   useEffect(() => {
     roomsRef.current = rooms;
   }, [rooms]);
+
+  useEffect(() => {
+    soundEnabledRef.current = soundEnabled;
+  }, [soundEnabled]);
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      const saved = getChatSoundEnabled();
+      setSoundEnabled(saved);
+      soundEnabledRef.current = saved;
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, []);
+
+  useEffect(() => {
+    if (!shouldConnect) return;
+    ensureChatAudioUnlocked();
+  }, [shouldConnect]);
+
+  const toggleSound = useCallback(() => {
+    setSoundEnabled((prev) => {
+      const next = !prev;
+      soundEnabledRef.current = next;
+      setChatSoundEnabled(next);
+      if (next) {
+        playChatNotificationSound("soft");
+      }
+      return next;
+    });
+  }, []);
 
   useEffect(() => {
     pendingByRoomRef.current = pendingByRoom;
@@ -655,13 +695,21 @@ export function useTeamChat({
         currentUserId && message.senderUserId === currentUserId,
       );
 
-      let wasNew = false;
+      // Synchronous dedup (safe with React 19 batched state updaters)
+      const isDuplicate = seenMessageIdsRef.current.has(message.id);
+      if (!isDuplicate) {
+        seenMessageIdsRef.current.add(message.id);
+        if (seenMessageIdsRef.current.size > 500) {
+          const oldest = seenMessageIdsRef.current.values().next().value;
+          if (oldest) seenMessageIdsRef.current.delete(oldest);
+        }
+      }
+
       setMessagesByRoom((prev) => {
         const bucket = prev[message.roomKey] ?? EMPTY_BUCKET;
         if (bucket.items.some((m) => m.id === message.id)) {
           return prev;
         }
-        wasNew = true;
         return {
           ...prev,
           [message.roomKey]: {
@@ -708,18 +756,50 @@ export function useTeamChat({
         });
       }
 
-      // Update room summary counters
-      setRooms((prev) =>
-        prev.map((r) =>
-          r.roomKey === message.roomKey
-            ? {
-                ...r,
-                messageCount: r.messageCount + 1,
-                lastMessageAtUtc: message.sentAtUtc,
-              }
-            : r,
-        ),
+      // Update room summary counters (and add stub DM room if ReceiveMessage beat DirectRoomOpened)
+      const matchedRoom = roomsRef.current.find(
+        (r) => r.roomKey === message.roomKey,
       );
+      const isDirect =
+        message.roomKey.startsWith("dm:") ||
+        matchedRoom?.roomType === "Direct";
+
+      if (isDirect && !matchedRoom && !isOwn) {
+        const stubRoom: ChatRoomDto = {
+          id: message.roomKey,
+          roomKey: message.roomKey,
+          name: message.senderFullName,
+          description: null,
+          roomType: "Direct",
+          requiredRole: null,
+          isSystemDefault: false,
+          messageCount: 1,
+          lastMessageAtUtc: message.sentAtUtc,
+          peerUserId: message.senderUserId,
+          peerUserName: message.senderUserName,
+          peerFullName: message.senderFullName,
+          peerIsOnline: true,
+        };
+        setRooms((prev) =>
+          prev.some((r) => r.roomKey === stubRoom.roomKey)
+            ? prev
+            : sortRooms([...prev, stubRoom]),
+        );
+      } else {
+        setRooms((prev) =>
+          sortRooms(
+            prev.map((r) =>
+              r.roomKey === message.roomKey
+                ? {
+                    ...r,
+                    messageCount: r.messageCount + 1,
+                    lastMessageAtUtc: message.sentAtUtc,
+                  }
+                : r,
+            ),
+          ),
+        );
+      }
 
       setLastIncomingTick({
         roomKey: message.roomKey,
@@ -731,25 +811,27 @@ export function useTeamChat({
         isOpenRef.current &&
         activeViewRef.current === "chat" &&
         activeRoomKeyRef.current === message.roomKey;
+      const isTabHidden =
+        typeof document !== "undefined" &&
+        document.visibilityState === "hidden";
 
-      // Only user messages from others increment unread count and show minimalist notification
-      if (message.messageType === "User" && !isOwn && !isViewingThisRoom) {
-        setUnreadByRoom((prev) => ({
-          ...prev,
-          [message.roomKey]: (prev[message.roomKey] ?? 0) + 1,
-        }));
+      // Only user messages from others trigger unread badges, notifications, and sounds
+      if (message.messageType === "User" && !isOwn && !isDuplicate) {
+        if (!isViewingThisRoom) {
+          setUnreadByRoom((prev) => ({
+            ...prev,
+            [message.roomKey]: (prev[message.roomKey] ?? 0) + 1,
+          }));
+        }
 
-        if (wasNew || !isOpenRef.current) {
-          const matchedRoom = roomsRef.current.find(
-            (r) => r.roomKey === message.roomKey,
-          );
+        if (!isViewingThisRoom || isTabHidden) {
           const item: ChatNotificationItem = {
             id: message.id,
             roomKey: message.roomKey,
-            roomName:
-              matchedRoom?.roomType === "Direct"
-                ? "Özel Mesaj"
-                : matchedRoom?.name ?? "Genel Sohbet",
+            roomName: isDirect
+              ? "Özel Mesaj"
+              : matchedRoom?.name ?? "Genel Sohbet",
+            isDirect,
             senderKey: message.senderUserId ?? message.senderUserName,
             senderFullName: message.senderFullName,
             senderRole: message.senderRoles[0] ?? null,
@@ -772,6 +854,12 @@ export function useTeamChat({
             setNotifications((prev) => prev.filter((n) => n.id !== item.id));
           }, 4500);
           notifTimersRef.current.set(item.id, timer);
+
+          if (soundEnabledRef.current) {
+            playChatNotificationSound(isDirect ? "dm" : "group");
+          }
+        } else if (soundEnabledRef.current) {
+          playChatNotificationSound("soft");
         }
       }
     };
@@ -1324,6 +1412,8 @@ export function useTeamChat({
     pendingStatusByRoom: pendingStats.byRoom,
     notifications,
     dismissNotification,
+    soundEnabled,
+    toggleSound,
     sendingRoomKey,
     lastIncomingTick,
     loadOlderMessages,

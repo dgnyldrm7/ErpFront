@@ -25,16 +25,18 @@ export function FormField({
     <div className={`flex flex-col gap-1.5 ${className}`}>
       <label
         htmlFor={htmlFor}
-        className="text-xs font-medium text-slate-700"
+        className="text-[13.5px] font-medium text-slate-800"
       >
         {label}
-        {required ? <span className="ml-0.5 text-red-500">*</span> : null}
+        {required ? (
+          <span className="ml-1 font-semibold text-red-500">*</span>
+        ) : null}
       </label>
       {children}
       {error ? (
-        <small className="text-[11px] font-medium text-red-600">{error}</small>
+        <small className="text-xs font-medium text-red-600">{error}</small>
       ) : hint ? (
-        <small className="text-[11px] text-slate-400">{hint}</small>
+        <small className="text-xs text-slate-500">{hint}</small>
       ) : null}
     </div>
   );

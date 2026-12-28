@@ -1663,7 +1663,16 @@ export function TeamChatWidget() {
                     <span className="truncate text-[13px] font-semibold text-[#111b21]">
                       {notif.senderFullName}
                     </span>
-                    <span className="shrink-0 rounded-full bg-[#e7f8ee] px-1.5 py-0.5 text-[10px] font-medium text-[#008069]">
+                    <span
+                      className={`inline-flex shrink-0 items-center gap-1 rounded-full px-1.5 py-0.5 text-[10px] ${
+                        notif.isDirect
+                          ? "bg-[#25d366]/15 font-semibold text-[#075e54]"
+                          : "bg-[#e7f8ee] font-medium text-[#008069]"
+                      }`}
+                    >
+                      {notif.isDirect ? (
+                        <i className="pi pi-user text-[8px]" />
+                      ) : null}
                       {formatRoomDisplayName(notif.roomName)}
                     </span>
                   </div>
@@ -1798,6 +1807,35 @@ export function TeamChatWidget() {
                 }`}
               >
                 <i className="pi pi-search text-xs" />
+              </button>
+
+              <button
+                type="button"
+                title={
+                  chat.soundEnabled
+                    ? "Bildirim Sesi Açık (Kapat)"
+                    : "Bildirim Sesi Kapalı (Aç)"
+                }
+                aria-label={
+                  chat.soundEnabled
+                    ? "Bildirim sesini kapat"
+                    : "Bildirim sesini aç"
+                }
+                aria-pressed={chat.soundEnabled}
+                onClick={chat.toggleSound}
+                className={`flex h-8 w-8 cursor-pointer items-center justify-center rounded-full border-0 transition-colors ${
+                  chat.soundEnabled
+                    ? "bg-transparent text-emerald-50 hover:bg-white/15"
+                    : "bg-white/15 text-emerald-200/75 hover:bg-white/25"
+                }`}
+              >
+                <i
+                  className={
+                    chat.soundEnabled
+                      ? "pi pi-volume-up text-xs"
+                      : "pi pi-volume-off text-xs"
+                  }
+                />
               </button>
 
               {!expanded ? (

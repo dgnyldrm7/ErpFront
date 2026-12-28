@@ -30,25 +30,25 @@ export interface TopbarProps {
 }
 
 const ROUTE_LABELS: Record<string, string> = {
-  "/": "Genel Özet",
+  "/": "Ana Sayfa",
   "/login": "Giriş Yap",
-  "/modules": "Modüller",
+  "/modules": "Bölümler",
   "/export": "İhracat",
-  "/export/kanban": "Kanban Panosu",
+  "/export/kanban": "Sipariş Takip Panosu",
   "/export/orders": "Siparişler",
   "/export/samples": "Numuneler",
   "/export/customers": "Müşteriler",
-  "/export/logistics": "Lojistik Kontakları",
+  "/export/logistics": "Nakliye & Lojistik",
   "/export/products": "Ürün Kataloğu",
   "/export/supplier-stocks": "Tedarikçi Stokları",
-  "/export/ibkb": "İBKB / DAB Takibi",
-  "/export/exchange-rates": "TCMB Döviz Kurları",
+  "/export/ibkb": "Döviz Kapatma (İBKB)",
+  "/export/exchange-rates": "Döviz Kurları",
   "/admin": "Sistem Yönetimi",
   "/admin/users": "Kullanıcılar",
-  "/admin/roles": "Roller & Yetkiler",
-  "/admin/audit-logs": "Denetim Kayıtları",
-  "/admin/system-settings": "Sistem & API Ayarları",
-  "/admin/messaging": "Mesajlaşma & RabbitMQ",
+  "/admin/roles": "Roller ve Yetkiler",
+  "/admin/audit-logs": "İşlem Kayıtları",
+  "/admin/system-settings": "Sistem Ayarları",
+  "/admin/messaging": "Mesajlaşma Altyapısı",
 };
 
 interface QuickRoute {
@@ -171,11 +171,11 @@ export function Topbar({
           visible: can(PERMISSIONS.ExportDashboardView),
         },
         {
-          label: "Kanban Panosu",
+          label: "Sipariş Takip Panosu",
           group: "İhracat",
           href: "/export/kanban",
           icon: "pi pi-objects-column",
-          keywords: "kanban surukle birak siparis akisi",
+          keywords: "kanban surukle birak siparis akisi pano",
           visible: can(PERMISSIONS.ExportOrdersView),
         },
         {
@@ -203,7 +203,7 @@ export function Topbar({
           visible: can(PERMISSIONS.ExportCustomersView),
         },
         {
-          label: "Lojistik Kontakları",
+          label: "Nakliye & Lojistik",
           group: "İhracat",
           href: "/export/logistics",
           icon: "pi pi-truck",
@@ -227,15 +227,15 @@ export function Topbar({
           visible: can(PERMISSIONS.ExportStocksView),
         },
         {
-          label: "İBKB / DAB Takibi",
+          label: "Döviz Kapatma (İBKB)",
           group: "Finans",
           href: "/export/ibkb",
           icon: "pi pi-file-check",
-          keywords: "ibkb dab doviz 180 gun",
+          keywords: "ibkb dab doviz 180 gun kapatma",
           visible: can(PERMISSIONS.ExportIbkbView),
         },
         {
-          label: "TCMB Döviz Kurları",
+          label: "Döviz Kurları",
           group: "Finans",
           href: "/export/exchange-rates",
           icon: "pi pi-dollar",
@@ -251,7 +251,7 @@ export function Topbar({
           visible: can(PERMISSIONS.UsersView),
         },
         {
-          label: "Roller & Yetkiler",
+          label: "Roller ve Yetkiler",
           group: "Sistem Yönetimi",
           href: "/admin/roles",
           icon: "pi pi-shield",
@@ -259,15 +259,15 @@ export function Topbar({
           visible: can(PERMISSIONS.RolesView),
         },
         {
-          label: "Denetim Kayıtları (Audit Log)",
+          label: "İşlem Kayıtları",
           group: "Sistem Yönetimi",
           href: "/admin/audit-logs",
           icon: "pi pi-history",
-          keywords: "audit log denetim gecmis",
+          keywords: "audit log denetim gecmis islem",
           visible: canAccessAudit,
         },
         {
-          label: "Sistem & API Ayarları",
+          label: "Sistem Ayarları",
           group: "Sistem Yönetimi",
           href: "/admin/system-settings",
           icon: "pi pi-sliders-h",
@@ -275,7 +275,7 @@ export function Topbar({
           visible: canAccessSystemSettings,
         },
         {
-          label: "Mesajlaşma & RabbitMQ",
+          label: "Mesajlaşma Altyapısı",
           group: "Sistem Yönetimi",
           href: "/admin/messaging",
           icon: "pi pi-server",
@@ -283,11 +283,11 @@ export function Topbar({
           visible: canAccessMessaging,
         },
         {
-          label: "Modül Seçimi",
+          label: "Bölüm Seçimi",
           group: "Genel",
           href: "/modules",
           icon: "pi pi-th-large",
-          keywords: "modul degistir ana menu",
+          keywords: "modul degistir ana menu bolum",
           visible: true,
         },
       ].filter((r) => r.visible),
@@ -410,12 +410,12 @@ export function Topbar({
         <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
           <Button
             type="button"
-            label="Modüller"
+            label="Bölümler"
             icon="pi pi-th-large"
             severity="secondary"
             outlined
             size="small"
-            onClick={() => navigate("/modules", "Modüller")}
+            onClick={() => navigate("/modules", "Bölümler")}
             className="hidden md:inline-flex"
           />
           <Button
@@ -424,8 +424,8 @@ export function Topbar({
             severity="secondary"
             outlined
             size="small"
-            aria-label="Modüller ekranına dön"
-            onClick={() => navigate("/modules", "Modüller")}
+            aria-label="Bölümler ekranına dön"
+            onClick={() => navigate("/modules", "Bölümler")}
             className="md:hidden"
           />
 
@@ -433,11 +433,11 @@ export function Topbar({
             type="button"
             onClick={() => setSearchOpen(true)}
             className="flex h-9 cursor-pointer items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-2.5 text-sm text-slate-500 transition-colors hover:border-slate-300 hover:bg-white hover:text-slate-700 sm:w-52 sm:justify-between md:w-60"
-            aria-label="Hızlı arama (Ctrl + K)"
+            aria-label="Sayfa ara (Ctrl + K)"
           >
             <span className="flex items-center gap-2">
               <i className="pi pi-search text-xs text-slate-400" />
-              <span className="hidden text-xs sm:inline">Ekranlarda ara...</span>
+              <span className="hidden text-xs sm:inline">Sayfa ara...</span>
             </span>
             <kbd className="hidden rounded border border-slate-200 bg-white px-1.5 py-0.5 text-[10px] font-medium text-slate-500 sm:inline">
               Ctrl + K

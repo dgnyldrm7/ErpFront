@@ -124,7 +124,7 @@ export function Sidebar({
     const exportOps: NavLeaf[] = [
       {
         id: "export-kanban",
-        label: "Kanban Panosu",
+        label: "Sipariş Takip Panosu",
         icon: "pi pi-objects-column",
         href: "/export/kanban",
         visible: can(PERMISSIONS.ExportOrdersView),
@@ -152,7 +152,7 @@ export function Sidebar({
       },
       {
         id: "export-logistics",
-        label: "Lojistik Kontakları",
+        label: "Nakliye & Lojistik",
         icon: "pi pi-truck",
         href: "/export/logistics",
         visible: can(PERMISSIONS.ExportLogisticsView),
@@ -176,14 +176,14 @@ export function Sidebar({
     const financeOps: NavLeaf[] = [
       {
         id: "export-ibkb",
-        label: "İBKB / DAB Takibi",
+        label: "Döviz Kapatma (İBKB)",
         icon: "pi pi-file-check",
         href: "/export/ibkb",
         visible: can(PERMISSIONS.ExportIbkbView),
       },
       {
         id: "export-rates",
-        label: "TCMB Döviz Kurları",
+        label: "Döviz Kurları",
         icon: "pi pi-dollar",
         href: "/export/exchange-rates",
         visible: can(PERMISSIONS.ExportFinanceView),
@@ -200,28 +200,28 @@ export function Sidebar({
       },
       {
         id: "admin-roles",
-        label: "Roller & Yetkiler",
+        label: "Roller ve Yetkiler",
         icon: "pi pi-shield",
         href: "/admin/roles",
         visible: can(PERMISSIONS.RolesView),
       },
       {
         id: "admin-audit",
-        label: "Denetim Kayıtları",
+        label: "İşlem Kayıtları",
         icon: "pi pi-history",
         href: "/admin/audit-logs",
         visible: canAccessAudit,
       },
       {
         id: "admin-system-settings",
-        label: "Sistem & API Ayarları",
+        label: "Sistem Ayarları",
         icon: "pi pi-sliders-h",
         href: "/admin/system-settings",
         visible: canAccessSystemSettings,
       },
       {
         id: "admin-messaging",
-        label: "Mesajlaşma & RabbitMQ",
+        label: "Mesajlaşma Altyapısı",
         icon: "pi pi-server",
         href: "/admin/messaging",
         visible: canAccessMessaging,
@@ -232,7 +232,7 @@ export function Sidebar({
     if (exportOps.length > 0) {
       groups.push({
         id: "group-export",
-        label: "İhracat Operasyonu",
+        label: "İhracat İşlemleri",
         icon: "pi pi-globe",
         items: exportOps,
       });
@@ -240,7 +240,7 @@ export function Sidebar({
     if (financeOps.length > 0) {
       groups.push({
         id: "group-finance",
-        label: "Finans & Kur",
+        label: "Finans ve Kurlar",
         icon: "pi pi-wallet",
         items: financeOps,
       });
@@ -267,7 +267,7 @@ export function Sidebar({
     if (sections.overviewVisible) {
       list.push({
         id: "overview",
-        label: "Genel Özet",
+        label: "Ana Sayfa",
         icon: "pi pi-home",
         href: "/",
         visible: true,
@@ -282,7 +282,7 @@ export function Sidebar({
   }, [sections]);
 
   const renderExpandedNav = () => (
-    <div className="space-y-1">
+    <div className="space-y-0.5">
       {sections.overviewVisible ? (
         (() => {
           const active = isActivePath("/");
@@ -291,19 +291,21 @@ export function Sidebar({
             <button
               type="button"
               onMouseEnter={() => router.prefetch("/")}
-              onClick={() => navigateTo("/", "Genel Özet")}
-              className={`flex w-full cursor-pointer items-center gap-2.5 rounded-lg border-0 px-3 py-2.5 text-left text-sm transition-colors duration-150 ${
+              onClick={() => navigateTo("/", "Ana Sayfa")}
+              className={`group flex w-full cursor-pointer items-center gap-2.5 rounded-lg border-0 px-2.5 py-2 text-left text-[13.5px] transition-colors duration-150 ${
                 active || pending
-                  ? "bg-blue-50 font-semibold text-blue-700"
-                  : "bg-transparent font-medium text-slate-700 hover:bg-slate-100 hover:text-slate-900"
+                  ? "bg-white font-semibold text-slate-950 shadow-[0_1px_3px_rgba(15,23,42,0.08)] ring-1 ring-slate-200/90"
+                  : "bg-transparent font-medium text-slate-600 hover:bg-slate-200/50 hover:text-slate-900"
               }`}
             >
               <i
-                className={`${pending ? "pi pi-spin pi-spinner" : "pi pi-home"} text-sm shrink-0 ${
-                  active || pending ? "text-blue-700" : "text-slate-500"
+                className={`${pending ? "pi pi-spin pi-spinner" : "pi pi-home"} shrink-0 text-[13px] transition-colors ${
+                  active || pending
+                    ? "text-blue-600"
+                    : "text-slate-400 group-hover:text-slate-600"
                 }`}
               />
-              <span className="truncate">Genel Özet</span>
+              <span className="truncate">Ana Sayfa</span>
             </button>
           );
         })()
@@ -316,27 +318,28 @@ export function Sidebar({
         );
 
         return (
-          <div key={group.id} className="pt-1">
+          <div key={group.id} className="pt-4">
             <button
               type="button"
               onClick={() => toggleGroup(group.id)}
               aria-expanded={isOpen}
-              className={`flex w-full cursor-pointer items-center justify-between gap-2 rounded-lg border-0 px-3 py-2.5 text-left text-sm transition-colors duration-150 hover:bg-slate-100 ${
+              className={`group flex w-full cursor-pointer items-center justify-between gap-2 rounded-md border-0 bg-transparent px-2.5 py-1.5 text-left text-[11px] font-semibold uppercase tracking-[0.06em] transition-colors duration-150 ${
                 hasActiveChild && !isOpen
-                  ? "bg-blue-50/60 font-semibold text-blue-700"
-                  : "bg-transparent font-medium text-slate-700"
+                  ? "text-slate-700 hover:text-slate-950"
+                  : "text-slate-400 hover:text-slate-700"
               }`}
             >
-              <span className="flex min-w-0 items-center gap-2.5">
-                <i
-                  className={`${group.icon} shrink-0 text-sm ${
-                    hasActiveChild ? "text-blue-600" : "text-slate-500"
-                  }`}
-                />
+              <span className="flex min-w-0 items-center gap-2">
                 <span className="truncate">{group.label}</span>
+                {hasActiveChild && !isOpen ? (
+                  <span
+                    aria-hidden="true"
+                    className="h-1.5 w-1.5 shrink-0 rounded-full bg-blue-600"
+                  />
+                ) : null}
               </span>
               <i
-                className={`pi pi-chevron-down shrink-0 text-[10px] text-slate-400 ${
+                className={`pi pi-chevron-down shrink-0 text-[9px] text-slate-400 opacity-70 transition-opacity group-hover:opacity-100 ${
                   introActive ? "transition-transform duration-300" : ""
                 } ${isOpen ? "rotate-180" : "rotate-0"}`}
               />
@@ -354,7 +357,7 @@ export function Sidebar({
               }`}
             >
               <div className="overflow-hidden">
-                <div className="space-y-0.5 py-1 pl-3">
+                <div className="space-y-0.5 pt-0.5">
                   {group.items.map((leaf) => {
                     const active = isActivePath(leaf.href);
                     const pending = isNavigating && targetPath === leaf.href;
@@ -365,19 +368,19 @@ export function Sidebar({
                         type="button"
                         onMouseEnter={() => router.prefetch(leaf.href)}
                         onClick={() => navigateTo(leaf.href, leaf.label)}
-                        className={`flex w-full cursor-pointer items-center gap-2.5 rounded-lg border-0 px-3 py-2 text-left text-[13px] transition-colors duration-150 ${
+                        className={`group flex w-full cursor-pointer items-center gap-2.5 rounded-lg border-0 px-2.5 py-2 text-left text-[13.5px] transition-colors duration-150 ${
                           active || pending
-                            ? "bg-blue-50 font-semibold text-blue-700"
-                            : "bg-transparent font-normal text-slate-600 hover:bg-slate-100 hover:text-slate-900"
+                            ? "bg-white font-semibold text-slate-950 shadow-[0_1px_3px_rgba(15,23,42,0.08)] ring-1 ring-slate-200/90"
+                            : "bg-transparent font-medium text-slate-600 hover:bg-slate-200/50 hover:text-slate-900"
                         }`}
                       >
                         <i
                           className={`${
                             pending ? "pi pi-spin pi-spinner" : leaf.icon
-                          } shrink-0 text-[13px] ${
+                          } shrink-0 text-[13px] transition-colors ${
                             active || pending
-                              ? "text-blue-700"
-                              : "text-slate-400"
+                              ? "text-blue-600"
+                              : "text-slate-400 group-hover:text-slate-600"
                           }`}
                         />
                         <span className="truncate">{leaf.label}</span>
@@ -396,8 +399,8 @@ export function Sidebar({
   const brandBlock = (isCompact: boolean) => (
     <button
       type="button"
-      onClick={() => navigateTo("/", "Genel Özet")}
-      className={`flex h-16 w-full cursor-pointer items-center border-0 border-b border-slate-200 bg-white text-left transition-colors hover:bg-slate-50 ${
+      onClick={() => navigateTo("/", "Ana Sayfa")}
+      className={`flex h-16 w-full cursor-pointer items-center border-0 border-b border-slate-200/80 bg-[#f8fafc] text-left transition-colors hover:bg-slate-100/70 ${
         isCompact ? "justify-center px-2" : "gap-2.5 px-4"
       }`}
     >
@@ -432,23 +435,23 @@ export function Sidebar({
   );
 
   const footerBlock = (isCompact: boolean) => (
-    <div className="border-t border-slate-200 bg-white">
+    <div className="border-t border-slate-200/80 bg-[#f8fafc]">
       <div className={isCompact ? "flex justify-center p-2" : "px-3 pt-3 pb-2"}>
         <button
           type="button"
-          data-pr-tooltip={isCompact ? "Modül Değiştir" : undefined}
-          aria-label="Modül Değiştir"
-          onClick={() => navigateTo("/modules", "Modüller")}
-          className={`flex cursor-pointer items-center rounded-lg border border-slate-200 bg-slate-50 text-slate-700 transition-colors hover:border-blue-300 hover:bg-blue-50 hover:text-blue-700 ${
+          data-pr-tooltip={isCompact ? "Bölüm Değiştir" : undefined}
+          aria-label="Bölüm Değiştir"
+          onClick={() => navigateTo("/modules", "Bölümler")}
+          className={`flex cursor-pointer items-center rounded-lg border border-slate-200/90 bg-white text-slate-700 shadow-[0_1px_2px_rgba(15,23,42,0.04)] transition-colors hover:border-slate-300 hover:text-slate-950 ${
             isCompact
               ? "erp-collapsed-nav-btn h-10 w-10 justify-center p-0"
-              : "w-full gap-2.5 px-3 py-2 text-xs font-medium"
+              : "w-full gap-2.5 px-3 py-2 text-[13px] font-medium"
           }`}
         >
-          <i className="pi pi-th-large shrink-0 text-sm" />
+          <i className="pi pi-th-large shrink-0 text-[13px] text-slate-500" />
           {!isCompact ? (
             <>
-              <span className="flex-1 text-left">Modül Değiştir</span>
+              <span className="flex-1 text-left">Bölüm Değiştir</span>
               <i className="pi pi-arrow-right text-[10px] text-slate-400" />
             </>
           ) : null}
@@ -467,7 +470,7 @@ export function Sidebar({
   return (
     <>
       <aside
-        className={`hidden shrink-0 flex-col border-r border-slate-200 bg-white transition-[width] duration-200 lg:flex ${
+        className={`hidden shrink-0 flex-col border-r border-slate-200/80 bg-[#f8fafc] transition-[width] duration-200 lg:flex ${
           collapsed ? "w-[72px]" : "w-64"
         }`}
       >
@@ -480,6 +483,7 @@ export function Sidebar({
           >
             <Tooltip target=".erp-collapsed-nav-btn" position="right" />
             {collapsedItems.map((item) => {
+              const active = isActivePath(item.href);
               const pending = isNavigating && targetPath === item.href;
               return (
                 <button
@@ -490,13 +494,13 @@ export function Sidebar({
                   onMouseEnter={() => router.prefetch(item.href)}
                   onClick={() => navigateTo(item.href, item.label)}
                   className={`erp-collapsed-nav-btn flex h-10 w-10 cursor-pointer items-center justify-center rounded-lg border-0 transition-colors ${
-                    isActivePath(item.href) || pending
-                      ? "bg-blue-50 text-blue-700"
-                      : "bg-transparent text-slate-600 hover:bg-slate-100 hover:text-slate-900"
+                    active || pending
+                      ? "bg-white text-blue-600 shadow-[0_1px_3px_rgba(15,23,42,0.08)] ring-1 ring-slate-200/90"
+                      : "bg-transparent text-slate-500 hover:bg-slate-200/50 hover:text-slate-900"
                   }`}
                 >
                   <i
-                    className={`${pending ? "pi pi-spin pi-spinner" : item.icon} text-base`}
+                    className={`${pending ? "pi pi-spin pi-spinner" : item.icon} text-[15px]`}
                   />
                 </button>
               );
@@ -522,16 +526,16 @@ export function Sidebar({
         className="w-72 lg:hidden"
         pt={{
           header: { className: "hidden" },
-          content: { className: "flex h-full flex-col p-0 bg-white" },
+          content: { className: "flex h-full flex-col p-0 bg-[#f8fafc]" },
         }}
       >
-        <div className="flex items-center justify-between border-b border-slate-200 pr-2">
+        <div className="flex items-center justify-between border-b border-slate-200/80 bg-[#f8fafc] pr-2">
           <div className="flex-1">{brandBlock(false)}</div>
           <button
             type="button"
             onClick={onMobileClose}
             aria-label="Menüyü kapat"
-            className="flex h-9 w-9 cursor-pointer items-center justify-center rounded-lg border-0 bg-transparent text-slate-500 hover:bg-slate-100 hover:text-slate-800"
+            className="flex h-9 w-9 cursor-pointer items-center justify-center rounded-lg border-0 bg-transparent text-slate-500 hover:bg-slate-200/60 hover:text-slate-800"
           >
             <i className="pi pi-times text-sm" />
           </button>

@@ -1,7 +1,7 @@
 "use client";
 
 import type { ReactNode } from "react";
-import { Sidebar } from "primereact/sidebar";
+import { Dialog } from "primereact/dialog";
 import { Button } from "primereact/button";
 
 export interface DetailDrawerProps {
@@ -28,10 +28,10 @@ export function DetailDrawer({
   onSave,
   onCancel,
   saveLabel = "Kaydet",
-  cancelLabel = "İptal",
+  cancelLabel = "Vazgeç",
   saving = false,
   saveDisabled = false,
-  widthClassName = "w-full sm:w-[480px] md:w-[540px]",
+  widthClassName = "w-full sm:w-[540px] md:w-[580px]",
   footerExtra,
   children,
 }: DetailDrawerProps) {
@@ -43,66 +43,86 @@ export function DetailDrawer({
     onHide();
   };
 
-  const drawerHeader = (
-    <div className="min-w-0 pr-2">
-      <h2 className="m-0 text-base font-semibold text-slate-900 truncate">
-        {title}
-      </h2>
-      {subtitle ? (
-        <p className="m-0 mt-0.5 text-xs text-slate-500 truncate">{subtitle}</p>
-      ) : null}
+  const popupHeader = (
+    <div className="flex w-full items-start justify-between gap-4">
+      <div className="min-w-0">
+        <h2 className="m-0 text-lg font-semibold tracking-tight text-slate-900">
+          {title}
+        </h2>
+        {subtitle ? (
+          <p className="m-0 mt-1 text-sm leading-relaxed text-slate-500">
+            {subtitle}
+          </p>
+        ) : null}
+      </div>
+      <button
+        type="button"
+        onClick={onHide}
+        disabled={saving}
+        aria-label="Kapat"
+        title="Kapat"
+        className="flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-500 transition-colors hover:border-slate-300 hover:bg-slate-100 hover:text-slate-900 disabled:cursor-not-allowed disabled:opacity-50"
+      >
+        <i className="pi pi-times text-sm" />
+      </button>
     </div>
   );
 
-  const showFooter = Boolean(onSave || onCancel || footerExtra);
+  const hasActions = Boolean(onSave || onCancel || footerExtra);
+
+  const popupFooter = hasActions ? (
+    <div className="flex flex-wrap items-center justify-between gap-3">
+      <div className="min-w-0">{footerExtra}</div>
+      <div className="ml-auto flex shrink-0 items-center gap-2.5">
+        <Button
+          type="button"
+          label={cancelLabel}
+          severity="secondary"
+          outlined
+          onClick={handleCancel}
+          disabled={saving}
+        />
+        {onSave ? (
+          <Button
+            type="button"
+            label={saveLabel}
+            icon="pi pi-check"
+            onClick={onSave}
+            loading={saving}
+            disabled={saveDisabled}
+          />
+        ) : null}
+      </div>
+    </div>
+  ) : (
+    <div className="flex items-center justify-end">
+      <Button
+        type="button"
+        label="Kapat"
+        severity="secondary"
+        outlined
+        onClick={onHide}
+      />
+    </div>
+  );
 
   return (
-    <Sidebar
+    <Dialog
       visible={visible}
-      position="right"
       onHide={onHide}
-      header={drawerHeader}
-      className={widthClassName}
-      pt={{
-        header: {
-          className:
-            "flex items-center justify-between border-b border-slate-200 px-5 py-4 bg-white",
-        },
-        content: {
-          className: "flex flex-1 flex-col p-0 overflow-hidden bg-white",
-        },
-      }}
+      header={popupHeader}
+      footer={popupFooter}
+      modal
+      closable={false}
+      draggable={false}
+      resizable={false}
+      blockScroll
+      dismissableMask={!saving}
+      closeOnEscape={!saving}
+      className={`erp-popup max-w-[calc(100vw-1.5rem)] ${widthClassName}`}
     >
-      <div className="flex-1 overflow-y-auto px-5 py-5">{children}</div>
-
-      {showFooter ? (
-        <div className="flex items-center justify-between gap-3 border-t border-slate-200 bg-slate-50 px-5 py-3.5 shrink-0">
-          <div className="min-w-0">{footerExtra}</div>
-          <div className="flex items-center gap-2 shrink-0">
-            <Button
-              type="button"
-              label={cancelLabel}
-              severity="secondary"
-              outlined
-              size="small"
-              onClick={handleCancel}
-              disabled={saving}
-            />
-            {onSave ? (
-              <Button
-                type="button"
-                label={saveLabel}
-                icon="pi pi-check"
-                size="small"
-                onClick={onSave}
-                loading={saving}
-                disabled={saveDisabled}
-              />
-            ) : null}
-          </div>
-        </div>
-      ) : null}
-    </Sidebar>
+      {children}
+    </Dialog>
   );
 }
 

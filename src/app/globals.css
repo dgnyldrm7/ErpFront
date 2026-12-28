@@ -149,6 +149,73 @@ body {
   );
 }
 
+/* Kurumsal merkez popup (Dialog) stilleri */
+.p-dialog-mask.p-component-overlay {
+  background-color: rgba(15, 23, 42, 0.42);
+  backdrop-filter: blur(2px);
+}
+
+.p-dialog {
+  border-radius: 1rem;
+  border: 1px solid #e2e8f0;
+  box-shadow: 0 24px 60px -15px rgba(15, 23, 42, 0.22);
+  overflow: hidden;
+}
+
+.p-dialog .p-dialog-header {
+  background-color: #ffffff;
+  color: #0f172a;
+  border-bottom: 1px solid #f1f5f9;
+}
+
+.p-dialog .p-dialog-header .p-dialog-title {
+  font-weight: 600;
+  color: #0f172a;
+}
+
+.p-dialog .p-dialog-header .p-dialog-header-icon {
+  border-radius: 0.625rem;
+  color: #64748b;
+}
+
+.p-dialog .p-dialog-content {
+  background-color: #ffffff;
+  color: #1e293b;
+}
+
+.p-dialog .p-dialog-footer {
+  background-color: #f8fafc;
+  border-top: 1px solid #e2e8f0;
+}
+
+.erp-popup.p-dialog {
+  max-height: 88vh;
+  display: flex;
+  flex-direction: column;
+}
+
+.erp-popup.p-dialog .p-dialog-header {
+  padding: 1.25rem 1.5rem;
+  border-bottom: 1px solid #e2e8f0;
+  flex-shrink: 0;
+}
+
+.erp-popup.p-dialog .p-dialog-title {
+  width: 100%;
+}
+
+.erp-popup.p-dialog .p-dialog-content {
+  padding: 1.5rem;
+  flex: 1 1 auto;
+  overflow-y: auto;
+}
+
+.erp-popup.p-dialog .p-dialog-footer {
+  padding: 1rem 1.5rem;
+  flex-shrink: 0;
+  text-align: left;
+}
+
 /* Password bileşeninin toggleMask açıkken tam genişlik kaplaması */
 .erp-password-full.p-password,
 .erp-password-full .p-icon-field,
