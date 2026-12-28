@@ -17,6 +17,7 @@ import {
 import { DetailDrawer } from "@/components/shared/DetailDrawer";
 import { ErpDataTable } from "@/components/shared/ErpDataTable";
 import type { ErpColumnDef } from "@/components/shared/ErpDataTable";
+import { FormErrorSummary } from "@/components/shared/FormErrorSummary";
 import { FormField } from "@/components/shared/FormField";
 import { QueryErrorState } from "@/components/shared/QueryErrorState";
 import { getHrEmployees } from "@/features/hr/employees/api";
@@ -343,6 +344,7 @@ export function LeaveRequestsTab({
         }}
       >
         <div className="space-y-4">
+          <FormErrorSummary errors={errors} />
           <FormField label="Personel" required error={errors.employeeId}>
             <Dropdown
               value={form.employeeId}

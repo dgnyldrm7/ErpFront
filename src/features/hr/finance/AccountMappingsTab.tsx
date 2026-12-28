@@ -10,6 +10,7 @@ import { showGlobalToast } from "@/app/providers";
 import { DetailDrawer } from "@/components/shared/DetailDrawer";
 import { ErpDataTable } from "@/components/shared/ErpDataTable";
 import type { ErpColumnDef } from "@/components/shared/ErpDataTable";
+import { FormErrorSummary } from "@/components/shared/FormErrorSummary";
 import { FormField } from "@/components/shared/FormField";
 import { QueryErrorState } from "@/components/shared/QueryErrorState";
 import { StatusTag } from "@/components/shared/StatusTag";
@@ -18,7 +19,9 @@ import {
   upsertHrAccountMapping,
 } from "@/features/hr/finance/api";
 import { getHrDepartments } from "@/features/hr/organization/api";
-import { showApiErrorToast } from "@/lib/errors";
+import { mapValidationErrors, showApiErrorToast } from "@/lib/errors";
+import { hrAccountMappingSchema } from "@/lib/hrZod";
+import { clearFieldError, validateFieldWithZod, validateWithZod } from "@/lib/zod";
 import type { HrAccountingAccountMappingDto } from "@/types/hr";
 
 export function AccountMappingsTab({ canManage }: { canManage: boolean }) {
@@ -32,6 +35,19 @@ export function AccountMappingsTab({ canManage }: { canManage: boolean }) {
     accountName: "",
     isActive: true,
   });
+  const [errors, setErrors] = useState<Record<string, string>>({});
+
+  const updateField = <K extends keyof typeof form>(key: K, value: (typeof form)[K]) => {
+    const next = { ...form, [key]: value };
+    setForm(next);
+    if (errors[key] || errors._form) {
+      const msg = validateFieldWithZod(hrAccountMappingSchema, next, key);
+      setErrors((prev) => {
+        const cleaned = clearFieldError(prev, key);
+        return msg ? { ...cleaned, [key]: msg } : cleaned;
+      });
+    }
+  };
 
   const departmentsQuery = useQuery({
     queryKey: ["hr", "departments", { branchFilter: null }],
@@ -66,7 +82,10 @@ export function AccountMappingsTab({ canManage }: { canManage: boolean }) {
         life: 2500,
       });
     },
-    onError: (err) => showApiErrorToast(err),
+    onError: (err) => {
+      const apiErr = showApiErrorToast(err);
+      setErrors(mapValidationErrors(apiErr));
+    },
   });
 
   const columns: ErpColumnDef<HrAccountingAccountMappingDto>[] = [
@@ -108,7 +127,10 @@ export function AccountMappingsTab({ canManage }: { canManage: boolean }) {
               label="Eşleştirme Ekle / Güncelle"
               icon="pi pi-plus"
               size="small"
-              onClick={() => setDrawerOpen(true)}
+              onClick={() => {
+                setErrors({});
+                setDrawerOpen(true);
+              }}
             />
           ) : null
         }
@@ -120,35 +142,34 @@ export function AccountMappingsTab({ canManage }: { canManage: boolean }) {
         title="Muhasebe Hesap Eşleştirmesi"
         saving={saveMutation.isPending}
         onSave={() => {
-          if (!form.mappingKey.trim() || !form.accountCode.trim()) {
-            showGlobalToast({
-              severity: "warn",
-              summary: "Eksik Bilgi",
-              detail: "Anahtar ve hesap kodu zorunludur.",
-              life: 2500,
-            });
+          const check = validateWithZod(hrAccountMappingSchema, form);
+          if (!check.success) {
+            setErrors(check.fieldErrors);
             return;
           }
+          setErrors({});
           saveMutation.mutate();
         }}
       >
+        <FormErrorSummary errors={errors} />
         <div className="space-y-4">
-          <FormField label="Ülke Kodu">
+          <FormField
+            label="Ülke Kodu"
+            required
+            error={errors.countryCode}
+            hint="2 harfli ISO kodu (örn: TR)."
+          >
             <InputText
               value={form.countryCode}
               maxLength={2}
-              onChange={(e) =>
-                setForm((p) => ({ ...p, countryCode: e.target.value }))
-              }
+              onChange={(e) => updateField("countryCode", e.target.value)}
               className="w-full uppercase"
             />
           </FormField>
-          <FormField label="Anahtar (örn: GROSS_WAGES)" required>
+          <FormField label="Anahtar (örn: GROSS_WAGES)" required error={errors.mappingKey}>
             <InputText
               value={form.mappingKey}
-              onChange={(e) =>
-                setForm((p) => ({ ...p, mappingKey: e.target.value }))
-              }
+              onChange={(e) => updateField("mappingKey", e.target.value)}
               className="w-full uppercase"
             />
           </FormField>
@@ -167,21 +188,17 @@ export function AccountMappingsTab({ canManage }: { canManage: boolean }) {
               className="w-full"
             />
           </FormField>
-          <FormField label="Hesap Kodu (örn: 770.01)" required>
+          <FormField label="Hesap Kodu (örn: 770.01)" required error={errors.accountCode}>
             <InputText
               value={form.accountCode}
-              onChange={(e) =>
-                setForm((p) => ({ ...p, accountCode: e.target.value }))
-              }
+              onChange={(e) => updateField("accountCode", e.target.value)}
               className="w-full font-mono"
             />
           </FormField>
-          <FormField label="Hesap Adı" required>
+          <FormField label="Hesap Adı" required error={errors.accountName}>
             <InputText
               value={form.accountName}
-              onChange={(e) =>
-                setForm((p) => ({ ...p, accountName: e.target.value }))
-              }
+              onChange={(e) => updateField("accountName", e.target.value)}
               className="w-full"
             />
           </FormField>

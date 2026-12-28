@@ -536,3 +536,32 @@ body {
   border-radius: 9999px;
   background: #e2e8f0;
 }
+
+/* Detaylı Form Doğrulama ve Çok Satırlı Toast Stilleri */
+.erp-field-invalid .p-inputtext,
+.erp-field-invalid .p-dropdown,
+.erp-field-invalid .p-multiselect,
+.erp-field-invalid .p-calendar .p-inputtext,
+.erp-field-invalid .p-inputnumber-input,
+.erp-field-invalid .p-password-input,
+.erp-field-invalid textarea {
+  border-color: #dc2626 !important;
+  background-color: #fef2f2;
+}
+
+.erp-field-invalid .p-inputtext:focus,
+.erp-field-invalid .p-inputtext.p-focus,
+.erp-field-invalid .p-dropdown.p-focus,
+.erp-field-invalid .p-multiselect.p-focus,
+.erp-field-invalid .p-calendar .p-inputtext:focus,
+.erp-field-invalid .p-inputnumber-input:focus,
+.erp-field-invalid .p-password-input:focus,
+.erp-field-invalid textarea:focus {
+  border-color: #dc2626 !important;
+  box-shadow: 0 0 0 3px rgba(220, 38, 38, 0.16) !important;
+}
+
+.p-toast .p-toast-message .p-toast-detail {
+  white-space: pre-line;
+  line-height: 1.45;
+}

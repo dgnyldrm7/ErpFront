@@ -14,6 +14,7 @@ import { showGlobalToast } from "@/app/providers";
 import { DetailDrawer } from "@/components/shared/DetailDrawer";
 import { ErpDataTable } from "@/components/shared/ErpDataTable";
 import type { ErpColumnDef } from "@/components/shared/ErpDataTable";
+import { FormErrorSummary } from "@/components/shared/FormErrorSummary";
 import { FormField } from "@/components/shared/FormField";
 import { QueryErrorState } from "@/components/shared/QueryErrorState";
 import { getHrEmployees } from "@/features/hr/employees/api";
@@ -23,9 +24,11 @@ import {
   getHrPerformanceCycles,
   updateHrEmployeeGoal,
 } from "@/features/hr/engagement/api";
-import { showApiErrorToast } from "@/lib/errors";
+import { mapValidationErrors, showApiErrorToast } from "@/lib/errors";
 import { formatDate, fromApiDate, toApiDate } from "@/lib/formatters";
 import { GOAL_STATUS_META, GOAL_STATUS_OPTIONS } from "@/lib/hrConstants";
+import { hrGoalSchema, hrGoalUpdateSchema } from "@/lib/hrZod";
+import { clearFieldError, validateFieldWithZod, validateWithZod } from "@/lib/zod";
 import type { GoalStatus, HrEmployeeGoalDto } from "@/types/hr";
 
 export function GoalsTab({ canManage }: { canManage: boolean }) {
@@ -50,6 +53,20 @@ export function GoalsTab({ canManage }: { canManage: boolean }) {
     actualResult: "",
     status: "Active" as GoalStatus,
   });
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  const [updateErrors, setUpdateErrors] = useState<Record<string, string>>({});
+
+  const updateField = <K extends keyof typeof form>(key: K, value: (typeof form)[K]) => {
+    const next = { ...form, [key]: value };
+    setForm(next);
+    if (errors[key] || errors._form) {
+      const msg = validateFieldWithZod(hrGoalSchema, next, key);
+      setErrors((prev) => {
+        const cleaned = clearFieldError(prev, key);
+        return msg ? { ...cleaned, [key]: msg } : cleaned;
+      });
+    }
+  };
 
   const employeesQuery = useQuery({
     queryKey: ["hr", "employees", "dropdown"],
@@ -90,7 +107,10 @@ export function GoalsTab({ canManage }: { canManage: boolean }) {
         life: 2500,
       });
     },
-    onError: (err) => showApiErrorToast(err),
+    onError: (err) => {
+      const apiErr = showApiErrorToast(err);
+      setErrors(mapValidationErrors(apiErr));
+    },
   });
 
   const updateMutation = useMutation({
@@ -112,7 +132,10 @@ export function GoalsTab({ canManage }: { canManage: boolean }) {
         life: 2500,
       });
     },
-    onError: (err) => showApiErrorToast(err),
+    onError: (err) => {
+      const apiErr = showApiErrorToast(err);
+      setUpdateErrors(mapValidationErrors(apiErr));
+    },
   });
 
   const empOptions = (employeesQuery.data?.items ?? []).map((e) => ({
@@ -205,7 +228,10 @@ export function GoalsTab({ canManage }: { canManage: boolean }) {
               label="Yeni Hedef"
               icon="pi pi-plus"
               size="small"
-              onClick={() => setCreateOpen(true)}
+              onClick={() => {
+                setErrors({});
+                setCreateOpen(true);
+              }}
             />
           ) : null
         }
@@ -220,6 +246,7 @@ export function GoalsTab({ canManage }: { canManage: boolean }) {
                   size="small"
                   onClick={() => {
                     setEditing(row);
+                    setUpdateErrors({});
                     setUpdateForm({
                       progressPercent: row.progressPercent,
                       actualResult: row.actualResult ?? "",
@@ -238,49 +265,41 @@ export function GoalsTab({ canManage }: { canManage: boolean }) {
         title="Yeni Personel Hedefi"
         saving={createMutation.isPending}
         onSave={() => {
-          if (!form.employeeId || !form.cycleId || !form.title.trim()) {
-            showGlobalToast({
-              severity: "warn",
-              summary: "Eksik Bilgi",
-              detail: "Personel, dönem ve hedef başlığı zorunludur.",
-              life: 2500,
-            });
+          const check = validateWithZod(hrGoalSchema, form);
+          if (!check.success) {
+            setErrors(check.fieldErrors);
             return;
           }
+          setErrors({});
           createMutation.mutate();
         }}
       >
+        <FormErrorSummary errors={errors} />
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-          <FormField label="Personel" required className="sm:col-span-2">
+          <FormField label="Personel" required error={errors.employeeId} className="sm:col-span-2">
             <Dropdown
               value={form.employeeId}
               options={empOptions}
-              onChange={(e) =>
-                setForm((p) => ({ ...p, employeeId: e.value ?? "" }))
-              }
+              onChange={(e) => updateField("employeeId", e.value ?? "")}
               filter
               className="w-full"
             />
           </FormField>
-          <FormField label="Dönem" required className="sm:col-span-2">
+          <FormField label="Dönem" required error={errors.cycleId} className="sm:col-span-2">
             <Dropdown
               value={form.cycleId}
               options={(cyclesQuery.data ?? []).map((c) => ({
                 label: c.name,
                 value: c.id,
               }))}
-              onChange={(e) =>
-                setForm((p) => ({ ...p, cycleId: e.value ?? "" }))
-              }
+              onChange={(e) => updateField("cycleId", e.value ?? "")}
               className="w-full"
             />
           </FormField>
-          <FormField label="Hedef Başlığı" required className="sm:col-span-2">
+          <FormField label="Hedef Başlığı" required error={errors.title} className="sm:col-span-2">
             <InputText
               value={form.title}
-              onChange={(e) =>
-                setForm((p) => ({ ...p, title: e.target.value }))
-              }
+              onChange={(e) => updateField("title", e.target.value)}
               className="w-full"
             />
           </FormField>
@@ -293,12 +312,10 @@ export function GoalsTab({ canManage }: { canManage: boolean }) {
               className="w-full"
             />
           </FormField>
-          <FormField label="Ağırlık (%)">
+          <FormField label="Ağırlık (%)" required error={errors.weightPercent} hint="1 ile 100 arasında olmalıdır.">
             <InputNumber
               value={form.weightPercent}
-              onValueChange={(e) =>
-                setForm((p) => ({ ...p, weightPercent: e.value ?? 0 }))
-              }
+              onValueChange={(e) => updateField("weightPercent", e.value ?? 0)}
               min={0}
               max={100}
               suffix="%"
@@ -339,15 +356,25 @@ export function GoalsTab({ canManage }: { canManage: boolean }) {
         title="Hedef İlerlemesini Güncelle"
         subtitle={editing?.title}
         saving={updateMutation.isPending}
-        onSave={() => updateMutation.mutate()}
+        onSave={() => {
+          const check = validateWithZod(hrGoalUpdateSchema, updateForm);
+          if (!check.success) {
+            setUpdateErrors(check.fieldErrors);
+            return;
+          }
+          setUpdateErrors({});
+          updateMutation.mutate();
+        }}
       >
         <div className="space-y-4">
-          <FormField label="İlerleme (%)">
+          <FormErrorSummary errors={updateErrors} />
+          <FormField label="İlerleme (%)" error={updateErrors.progressPercent}>
             <InputNumber
               value={updateForm.progressPercent}
-              onValueChange={(e) =>
-                setUpdateForm((p) => ({ ...p, progressPercent: e.value ?? 0 }))
-              }
+              onValueChange={(e) => {
+                setUpdateForm((p) => ({ ...p, progressPercent: e.value ?? 0 }));
+                setUpdateErrors((p) => clearFieldError(p, "progressPercent"));
+              }}
               min={0}
               max={100}
               suffix="%"

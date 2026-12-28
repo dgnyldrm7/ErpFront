@@ -38,8 +38,8 @@ export const createUserSchema = z.object({
     .min(1, "Ad soyad zorunludur.")
     .max(128, "Ad soyad en fazla 128 karakter olabilir."),
   password: passwordRule,
-  department: z.string().max(100).optional().nullable(),
-  title: z.string().max(100).optional().nullable(),
+  department: z.string().max(100, "Departman en fazla 100 karakter olabilir.").optional().nullable(),
+  title: z.string().max(100, "Ünvan en fazla 100 karakter olabilir.").optional().nullable(),
   isActive: z.boolean(),
   roles: z.array(z.string()),
 });
@@ -55,8 +55,8 @@ export const updateUserSchema = z.object({
     .trim()
     .min(1, "Ad soyad zorunludur.")
     .max(128, "Ad soyad en fazla 128 karakter olabilir."),
-  department: z.string().max(100).optional().nullable(),
-  title: z.string().max(100).optional().nullable(),
+  department: z.string().max(100, "Departman en fazla 100 karakter olabilir.").optional().nullable(),
+  title: z.string().max(100, "Ünvan en fazla 100 karakter olabilir.").optional().nullable(),
   isActive: z.boolean(),
   roles: z.array(z.string()),
 });
@@ -363,10 +363,10 @@ export const packingItemSchema = z
     unit: z.string().trim().min(1, "Birim zorunludur."),
     netWeightKg: z.number().min(0, "Net ağırlık negatif olamaz."),
     grossWeightKg: z.number().min(0, "Brüt ağırlık negatif olamaz."),
-    lengthCm: z.number().min(0).optional().nullable(),
-    widthCm: z.number().min(0).optional().nullable(),
-    heightCm: z.number().min(0).optional().nullable(),
-    volumeCbm: z.number().min(0).optional().nullable(),
+    lengthCm: z.number().min(0, "Uzunluk negatif olamaz.").optional().nullable(),
+    widthCm: z.number().min(0, "Genişlik negatif olamaz.").optional().nullable(),
+    heightCm: z.number().min(0, "Yükseklik negatif olamaz.").optional().nullable(),
+    volumeCbm: z.number().min(0, "Hacim negatif olamaz.").optional().nullable(),
   })
   .refine((data) => data.grossWeightKg >= data.netWeightKg, {
     message: "Brüt ağırlık net ağırlıktan küçük olamaz.",
@@ -400,7 +400,7 @@ export const orderExpenseSchema = z.object({
   description: z.string().trim().min(1, "Masraf açıklaması zorunludur."),
   amount: z.number().positive("Tutar 0'dan büyük olmalıdır."),
   currency: z.enum(["USD", "EUR", "GBP", "TRY"]),
-  exchangeRateToTry: z.number().positive().optional().nullable(),
+  exchangeRateToTry: z.number().positive("Döviz kuru 0'dan büyük olmalıdır.").optional().nullable(),
   expenseDate: z.string().min(1, "Masraf tarihi zorunludur."),
   invoiceOrReceiptNo: z.string().optional().nullable(),
 });
@@ -408,7 +408,7 @@ export const orderExpenseSchema = z.object({
 export const orderPaymentSchema = z.object({
   amount: z.number().positive("Tahsilat tutarı 0'dan büyük olmalıdır."),
   currency: z.enum(["USD", "EUR", "GBP", "TRY"]),
-  exchangeRateToTry: z.number().positive().optional().nullable(),
+  exchangeRateToTry: z.number().positive("Döviz kuru 0'dan büyük olmalıdır.").optional().nullable(),
   paymentDate: z.string().min(1, "Ödeme tarihi zorunludur."),
   dueDate: z.string().optional().nullable(),
   paymentMethod: z.enum([
@@ -430,7 +430,7 @@ export const createIbkbSchema = z.object({
   expectedAmount: z.number().positive("Beklenen tutar 0'dan büyük olmalıdır."),
   convertedAmount: z.number().min(0, "Bozdurulan tutar negatif olamaz."),
   currency: z.enum(["USD", "EUR", "GBP", "TRY"]),
-  conversionRate: z.number().positive().optional().nullable(),
+  conversionRate: z.number().positive("Dönüşüm kuru 0'dan büyük olmalıdır.").optional().nullable(),
   closedDate: z.string().optional().nullable(),
   notes: z.string().optional().nullable(),
 });
@@ -440,7 +440,7 @@ export const updateIbkbSchema = z.object({
   bankName: z.string().optional().nullable(),
   expectedAmount: z.number().positive("Beklenen tutar 0'dan büyük olmalıdır."),
   convertedAmount: z.number().min(0, "Bozdurulan tutar negatif olamaz."),
-  conversionRate: z.number().positive().optional().nullable(),
+  conversionRate: z.number().positive("Dönüşüm kuru 0'dan büyük olmalıdır.").optional().nullable(),
   closedDate: z.string().optional().nullable(),
   status: z.enum(["Open", "PartiallyClosed", "Closed", "Overdue"]),
   notes: z.string().optional().nullable(),
@@ -451,9 +451,64 @@ export const manualExchangeRateSchema = z.object({
   rateDate: z.string().min(1, "Kur tarihi zorunludur."),
   forexBuying: z.number().positive("Döviz alış kuru 0'dan büyük olmalıdır."),
   forexSelling: z.number().positive("Döviz satış kuru 0'dan büyük olmalıdır."),
-  banknoteBuying: z.number().positive().optional().nullable(),
-  banknoteSelling: z.number().positive().optional().nullable(),
+  banknoteBuying: z.number().positive("Efektif alış kuru 0'dan büyük olmalıdır.").optional().nullable(),
+  banknoteSelling: z.number().positive("Efektif satış kuru 0'dan büyük olmalıdır.").optional().nullable(),
 });
+
+function localizeZodIssue(issue: z.core.$ZodIssue): string {
+  const raw = issue.message?.trim() ?? "";
+  const isDefaultEnglish =
+    !raw ||
+    /^Invalid input/i.test(raw) ||
+    /^Too small/i.test(raw) ||
+    /^Too big/i.test(raw) ||
+    /^Invalid string/i.test(raw) ||
+    /^Required$/i.test(raw) ||
+    /^Expected /i.test(raw);
+
+  if (!isDefaultEnglish) return raw;
+
+  switch (issue.code) {
+    case "invalid_type":
+      return "Bu alan zorunludur veya geçerli bir değer girilmelidir.";
+    case "too_small": {
+      const min = (issue as { minimum?: number | bigint }).minimum;
+      if (min !== undefined) {
+        return `En az ${String(min)} olmalıdır.`;
+      }
+      return "Girilen değer izin verilen alt sınırın altında.";
+    }
+    case "too_big": {
+      const max = (issue as { maximum?: number | bigint }).maximum;
+      if (max !== undefined) {
+        return `En fazla ${String(max)} olabilir.`;
+      }
+      return "Girilen değer izin verilen üst sınırı aşıyor.";
+    }
+    case "invalid_format":
+      return "Geçerli formatta bir değer giriniz.";
+    case "invalid_value":
+      return "Lütfen geçerli bir seçenek belirleyiniz.";
+    default:
+      return raw || "Geçersiz değer.";
+  }
+}
+
+function appendFieldMessage(
+  map: Record<string, string>,
+  key: string,
+  message: string,
+): void {
+  if (!key || !message) return;
+  const existing = map[key];
+  if (!existing) {
+    map[key] = message;
+    return;
+  }
+  if (!existing.includes(message)) {
+    map[key] = `${existing} ${message}`;
+  }
+}
 
 export function validateWithZod<T>(
   schema: z.ZodType<T>,
@@ -466,12 +521,43 @@ export function validateWithZod<T>(
 
   const fieldErrors: Record<string, string> = {};
   for (const issue of result.error.issues) {
-    const key = String(issue.path[0] ?? "form");
-    if (!fieldErrors[key]) {
-      fieldErrors[key] = issue.message;
+    const message = localizeZodIssue(issue);
+    const fullPath =
+      issue.path.length > 0 ? issue.path.map((p) => String(p)).join(".") : "_form";
+    const topKey = issue.path.length > 0 ? String(issue.path[0]) : "_form";
+
+    appendFieldMessage(fieldErrors, fullPath, message);
+    if (topKey !== fullPath && !fieldErrors[topKey]) {
+      fieldErrors[topKey] = message;
     }
   }
 
   return { success: false, fieldErrors };
+}
+
+export function clearFieldError(
+  errors: Record<string, string>,
+  field: string,
+): Record<string, string> {
+  const pascal = field.length > 0 ? field[0].toUpperCase() + field.slice(1) : field;
+  if (!errors[field] && !errors[pascal] && !errors._form && !errors.form) {
+    return errors;
+  }
+  const next = { ...errors };
+  delete next[field];
+  delete next[pascal];
+  delete next._form;
+  delete next.form;
+  return next;
+}
+
+export function validateFieldWithZod<T>(
+  schema: z.ZodType<T>,
+  data: unknown,
+  field: string,
+): string | undefined {
+  const result = validateWithZod(schema, data);
+  if (result.success) return undefined;
+  return result.fieldErrors[field];
 }
 

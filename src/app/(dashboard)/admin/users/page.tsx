@@ -14,6 +14,7 @@ import { PermissionGate } from "@/components/auth/PermissionGate";
 import { DetailDrawer } from "@/components/shared/DetailDrawer";
 import { ErpDataTable } from "@/components/shared/ErpDataTable";
 import type { ErpColumnDef } from "@/components/shared/ErpDataTable";
+import { FormErrorSummary } from "@/components/shared/FormErrorSummary";
 import { FormField } from "@/components/shared/FormField";
 import { QueryErrorState } from "@/components/shared/QueryErrorState";
 import {
@@ -398,6 +399,7 @@ function UsersContent() {
         saving={saveMutation.isPending}
       >
         <div className="space-y-4">
+          <FormErrorSummary errors={errors} />
           {!editing ? (
             <FormField
               label="Kullanıcı Adı"

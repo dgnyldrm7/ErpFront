@@ -12,6 +12,7 @@ import { showGlobalToast } from "@/app/providers";
 import { DetailDrawer } from "@/components/shared/DetailDrawer";
 import { ErpDataTable } from "@/components/shared/ErpDataTable";
 import type { ErpColumnDef } from "@/components/shared/ErpDataTable";
+import { FormErrorSummary } from "@/components/shared/FormErrorSummary";
 import { FormField } from "@/components/shared/FormField";
 import { QueryErrorState } from "@/components/shared/QueryErrorState";
 import { getHrEmployees } from "@/features/hr/employees/api";
@@ -229,6 +230,7 @@ export function DeductionsTab({ canManage }: { canManage: boolean }) {
           createMutation.mutate();
         }}
       >
+        <FormErrorSummary errors={errors} />
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <FormField
             label="Personel"

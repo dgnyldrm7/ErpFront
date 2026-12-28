@@ -126,12 +126,24 @@ export function ErpDataTable<T extends DataTableValue>({
   const [filters, setFilters] = useState<DataTableFilterMeta>(() =>
     createInitialFilters(columns),
   );
+  const [clientFirst, setClientFirst] = useState<number>(0);
+  const [clientRows, setClientRows] = useState<number>(rowsPerPage);
 
   const isControlledSearch = onSearchChange !== undefined;
   const activeSearchValue = isControlledSearch
     ? (searchValue ?? "")
     : internalSearch;
   const showColumnFilters = !lazy && enableColumnFilter;
+
+  const effectiveClientFirst =
+    data.length === 0
+      ? 0
+      : clientFirst >= data.length
+        ? Math.max(0, Math.floor((data.length - 1) / clientRows) * clientRows)
+        : clientFirst;
+
+  const resolvedFirst = lazy ? (first ?? 0) : effectiveClientFirst;
+  const resolvedRows = lazy ? rowsPerPage : clientRows;
 
   const resolvedGlobalFields = useMemo<string[]>(() => {
     if (globalFilterFields && globalFilterFields.length > 0) {
@@ -164,6 +176,7 @@ export function ErpDataTable<T extends DataTableValue>({
       return;
     }
     setInternalSearch(value);
+    setClientFirst(0);
     setFilters((prev) => ({
       ...prev,
       global: {
@@ -179,6 +192,7 @@ export function ErpDataTable<T extends DataTableValue>({
       return;
     }
     setInternalSearch("");
+    setClientFirst(0);
     setFilters((prev) => ({
       ...prev,
       global: { value: null, matchMode: FilterMatchMode.CONTAINS },
@@ -190,16 +204,23 @@ export function ErpDataTable<T extends DataTableValue>({
       onSearchChange("");
     } else {
       setInternalSearch("");
+      setClientFirst(0);
       setFilters(createInitialFilters(columns));
     }
     onClearFilters?.();
   };
 
   const handleFilterEvent = (event: DataTableFilterEvent) => {
+    if (!lazy) setClientFirst(0);
     setFilters(event.filters);
   };
 
   const handlePageEvent = (event: DataTablePageEvent) => {
+    if (!lazy) {
+      setClientFirst(event.first);
+      setClientRows(event.rows);
+      return;
+    }
     if (!onPage) return;
     onPage({
       page: event.page ?? 0,
@@ -296,6 +317,22 @@ export function ErpDataTable<T extends DataTableValue>({
       ) : null}
     </div>
   );
+
+  const lazyDataTableProps = lazy
+    ? {
+        lazy: true as const,
+        totalRecords: Math.max(totalRecords ?? 0, data.length),
+        ...(sortField !== undefined ? { sortField } : {}),
+        ...(sortOrder !== undefined ? { sortOrder } : {}),
+        ...(onSort ? { onSort: handleSortEvent } : {}),
+      }
+    : {
+        lazy: false as const,
+        filters,
+        onFilter: handleFilterEvent,
+        globalFilterFields: resolvedGlobalFields,
+        ...(showColumnFilters ? { filterDisplay: "row" as const } : {}),
+      };
 
   return (
     <div className="erp-datatable overflow-hidden rounded-xl border border-slate-200 bg-white">
@@ -398,25 +435,21 @@ export function ErpDataTable<T extends DataTableValue>({
           stripedRows
           rowHover={Boolean(onRowClick)}
           paginator
-          lazy={lazy}
-          totalRecords={lazy ? (totalRecords ?? data.length) : undefined}
-          first={lazy ? (first ?? 0) : undefined}
-          onPage={lazy ? handlePageEvent : undefined}
-          sortField={lazy ? sortField : undefined}
-          sortOrder={lazy ? sortOrder : undefined}
-          onSort={lazy ? handleSortEvent : undefined}
-          rows={rowsPerPage}
+          first={resolvedFirst}
+          rows={resolvedRows}
+          onPage={handlePageEvent}
           rowsPerPageOptions={rowsPerPageOptions}
           paginatorTemplate="FirstPageLink PrevPageLink PageLinks NextPageLink LastPageLink CurrentPageReport RowsPerPageDropdown"
           currentPageReportTemplate="{first} - {last} / Toplam {totalRecords} kayıt"
           emptyMessage={emptyMessage}
-          filters={lazy ? undefined : filters}
-          onFilter={lazy ? undefined : handleFilterEvent}
-          filterDisplay={showColumnFilters ? "row" : undefined}
-          globalFilterFields={lazy ? undefined : resolvedGlobalFields}
           exportFilename={exportFilename}
-          onRowClick={onRowClick ? handleRowClickEvent : undefined}
-          rowClassName={onRowClick ? () => "cursor-pointer" : undefined}
+          {...(onRowClick
+            ? {
+                onRowClick: handleRowClickEvent,
+                rowClassName: () => "cursor-pointer",
+              }
+            : {})}
+          {...lazyDataTableProps}
           pt={{
             paginator: {
               root: {

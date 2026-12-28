@@ -16,6 +16,7 @@ import type { HrTone } from "@/components/hr/HrUiPrimitives";
 import { DetailDrawer } from "@/components/shared/DetailDrawer";
 import { ErpDataTable } from "@/components/shared/ErpDataTable";
 import type { ErpColumnDef } from "@/components/shared/ErpDataTable";
+import { FormErrorSummary } from "@/components/shared/FormErrorSummary";
 import { FormField } from "@/components/shared/FormField";
 import { QueryErrorState } from "@/components/shared/QueryErrorState";
 import { getHrEmployees } from "@/features/hr/employees/api";
@@ -29,7 +30,7 @@ import {
   getHrTimesheets,
   rebuildHrTimesheets,
 } from "@/features/hr/timesheets/api";
-import { showApiErrorToast } from "@/lib/errors";
+import { mapValidationErrors, showApiErrorToast } from "@/lib/errors";
 import { formatDate, formatNumber } from "@/lib/formatters";
 import {
   TIMESHEET_STATUS_META,
@@ -84,6 +85,8 @@ export function MonthlyTimesheetsTab({
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [approving, setApproving] = useState<HrTimesheetSummaryDto | null>(null);
   const [approveNote, setApproveNote] = useState("");
+  const [rebuildErrors, setRebuildErrors] = useState<Record<string, string>>({});
+  const [approveErrors, setApproveErrors] = useState<Record<string, string>>({});
 
   const branchesQuery = useQuery({
     queryKey: ["hr", "branches", { includeInactive: false }],
@@ -139,7 +142,10 @@ export function MonthlyTimesheetsTab({
         life: 3000,
       });
     },
-    onError: (err) => showApiErrorToast(err),
+    onError: (err) => {
+      const apiErr = showApiErrorToast(err);
+      setRebuildErrors(mapValidationErrors(apiErr));
+    },
   });
 
   const approveMutation = useMutation({
@@ -156,7 +162,10 @@ export function MonthlyTimesheetsTab({
         life: 2500,
       });
     },
-    onError: (err) => showApiErrorToast(err),
+    onError: (err) => {
+      const apiErr = showApiErrorToast(err);
+      setApproveErrors(mapValidationErrors(apiErr));
+    },
   });
 
   const monthLabel =
@@ -496,14 +505,21 @@ export function MonthlyTimesheetsTab({
 
       <DetailDrawer
         visible={rebuildOpen}
-        onHide={() => setRebuildOpen(false)}
+        onHide={() => {
+          setRebuildErrors({});
+          setRebuildOpen(false);
+        }}
         title="Puantaj Yeniden Hesapla"
         subtitle={`${year} / ${monthLabel} dönemi için sözleşme, vardiya, tatil, izin ve devam kayıtları birleştirilir.`}
         saveLabel="Hesapla"
         saving={rebuildMutation.isPending}
-        onSave={() => rebuildMutation.mutate()}
+        onSave={() => {
+          setRebuildErrors({});
+          rebuildMutation.mutate();
+        }}
       >
         <div className="space-y-4">
+          <FormErrorSummary errors={rebuildErrors} />
           <FormField
             label="Belirli Personel (Opsiyonel)"
             hint="Boş bırakılırsa seçili şubedeki veya tüm aktif personeller yeniden hesaplanır."
@@ -526,13 +542,20 @@ export function MonthlyTimesheetsTab({
 
       <DetailDrawer
         visible={Boolean(approving)}
-        onHide={() => setApproving(null)}
+        onHide={() => {
+          setApproveErrors({});
+          setApproving(null);
+        }}
         title="Puantaj Onayla"
         subtitle={approving?.employeeFullName ?? undefined}
         saveLabel="Onayla"
         saving={approveMutation.isPending}
-        onSave={() => approveMutation.mutate()}
+        onSave={() => {
+          setApproveErrors({});
+          approveMutation.mutate();
+        }}
       >
+        <FormErrorSummary errors={approveErrors} />
         <FormField label="Onay Notu">
           <InputTextarea
             value={approveNote}

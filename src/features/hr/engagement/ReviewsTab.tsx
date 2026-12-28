@@ -11,6 +11,7 @@ import { showGlobalToast } from "@/app/providers";
 import { DetailDrawer } from "@/components/shared/DetailDrawer";
 import { ErpDataTable } from "@/components/shared/ErpDataTable";
 import type { ErpColumnDef } from "@/components/shared/ErpDataTable";
+import { FormErrorSummary } from "@/components/shared/FormErrorSummary";
 import { FormField } from "@/components/shared/FormField";
 import { QueryErrorState } from "@/components/shared/QueryErrorState";
 import { getHrEmployees } from "@/features/hr/employees/api";
@@ -19,11 +20,13 @@ import {
   getHrPerformanceCycles,
   getHrPerformanceReviews,
 } from "@/features/hr/engagement/api";
-import { showApiErrorToast } from "@/lib/errors";
+import { mapValidationErrors, showApiErrorToast } from "@/lib/errors";
 import {
   PERFORMANCE_REVIEW_STATUS_META,
   PERFORMANCE_REVIEW_STATUS_OPTIONS,
 } from "@/lib/hrConstants";
+import { hrPerformanceReviewSchema } from "@/lib/hrZod";
+import { clearFieldError, validateFieldWithZod, validateWithZod } from "@/lib/zod";
 import type {
   HrPerformanceReviewDto,
   PerformanceReviewStatus,
@@ -50,6 +53,19 @@ export function ReviewsTab({ canManage }: { canManage: boolean }) {
     recommendedConditionsChange: "",
     status: "Completed" as PerformanceReviewStatus,
   });
+  const [errors, setErrors] = useState<Record<string, string>>({});
+
+  const updateField = <K extends keyof typeof form>(key: K, value: (typeof form)[K]) => {
+    const next = { ...form, [key]: value };
+    setForm(next);
+    if (errors[key] || errors._form) {
+      const msg = validateFieldWithZod(hrPerformanceReviewSchema, next, key);
+      setErrors((prev) => {
+        const cleaned = clearFieldError(prev, key);
+        return msg ? { ...cleaned, [key]: msg } : cleaned;
+      });
+    }
+  };
 
   const employeesQuery = useQuery({
     queryKey: ["hr", "employees", "dropdown"],
@@ -95,7 +111,10 @@ export function ReviewsTab({ canManage }: { canManage: boolean }) {
         life: 2500,
       });
     },
-    onError: (err) => showApiErrorToast(err),
+    onError: (err) => {
+      const apiErr = showApiErrorToast(err);
+      setErrors(mapValidationErrors(apiErr));
+    },
   });
 
   const empOptions = (employeesQuery.data?.items ?? []).map((e) => ({
@@ -181,7 +200,10 @@ export function ReviewsTab({ canManage }: { canManage: boolean }) {
               label="Yeni Değerlendirme"
               icon="pi pi-plus"
               size="small"
-              onClick={() => setCreateOpen(true)}
+              onClick={() => {
+                setErrors({});
+                setCreateOpen(true);
+              }}
             />
           ) : null
         }
@@ -194,40 +216,34 @@ export function ReviewsTab({ canManage }: { canManage: boolean }) {
         widthClassName="w-full sm:w-[700px]"
         saving={createMutation.isPending}
         onSave={() => {
-          if (!form.employeeId || !form.cycleId) {
-            showGlobalToast({
-              severity: "warn",
-              summary: "Eksik Bilgi",
-              detail: "Personel ve dönem seçimi zorunludur.",
-              life: 2500,
-            });
+          const check = validateWithZod(hrPerformanceReviewSchema, form);
+          if (!check.success) {
+            setErrors(check.fieldErrors);
             return;
           }
+          setErrors({});
           createMutation.mutate();
         }}
       >
+        <FormErrorSummary errors={errors} />
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-          <FormField label="Personel" required>
+          <FormField label="Personel" required error={errors.employeeId}>
             <Dropdown
               value={form.employeeId}
               options={empOptions}
-              onChange={(e) =>
-                setForm((p) => ({ ...p, employeeId: e.value ?? "" }))
-              }
+              onChange={(e) => updateField("employeeId", e.value ?? "")}
               filter
               className="w-full"
             />
           </FormField>
-          <FormField label="Dönem" required>
+          <FormField label="Dönem" required error={errors.cycleId}>
             <Dropdown
               value={form.cycleId}
               options={(cyclesQuery.data ?? []).map((c) => ({
                 label: c.name,
                 value: c.id,
               }))}
-              onChange={(e) =>
-                setForm((p) => ({ ...p, cycleId: e.value ?? "" }))
-              }
+              onChange={(e) => updateField("cycleId", e.value ?? "")}
               className="w-full"
             />
           </FormField>
@@ -252,36 +268,30 @@ export function ReviewsTab({ canManage }: { canManage: boolean }) {
             />
           </FormField>
           <div className="grid grid-cols-3 gap-3 sm:col-span-2">
-            <FormField label="Öz Puan (1-5)">
+            <FormField label="Öz Puan (0-5)" error={errors.selfRating}>
               <InputNumber
                 value={form.selfRating}
-                onValueChange={(e) =>
-                  setForm((p) => ({ ...p, selfRating: e.value ?? 0 }))
-                }
+                onValueChange={(e) => updateField("selfRating", e.value ?? 0)}
                 min={0}
                 max={5}
                 minFractionDigits={1}
                 className="w-full"
               />
             </FormField>
-            <FormField label="Yönetici Puan">
+            <FormField label="Yönetici Puan" error={errors.managerRating}>
               <InputNumber
                 value={form.managerRating}
-                onValueChange={(e) =>
-                  setForm((p) => ({ ...p, managerRating: e.value ?? 0 }))
-                }
+                onValueChange={(e) => updateField("managerRating", e.value ?? 0)}
                 min={0}
                 max={5}
                 minFractionDigits={1}
                 className="w-full"
               />
             </FormField>
-            <FormField label="Genel Puan">
+            <FormField label="Genel Puan" error={errors.overallRating}>
               <InputNumber
                 value={form.overallRating}
-                onValueChange={(e) =>
-                  setForm((p) => ({ ...p, overallRating: e.value ?? 0 }))
-                }
+                onValueChange={(e) => updateField("overallRating", e.value ?? 0)}
                 min={0}
                 max={5}
                 minFractionDigits={1}

@@ -13,6 +13,7 @@ import { showGlobalToast } from "@/app/providers";
 import { DetailDrawer } from "@/components/shared/DetailDrawer";
 import { ErpDataTable } from "@/components/shared/ErpDataTable";
 import type { ErpColumnDef } from "@/components/shared/ErpDataTable";
+import { FormErrorSummary } from "@/components/shared/FormErrorSummary";
 import { FormField } from "@/components/shared/FormField";
 import { QueryErrorState } from "@/components/shared/QueryErrorState";
 import {
@@ -23,7 +24,7 @@ import {
 import { mapValidationErrors, showApiErrorToast } from "@/lib/errors";
 import { formatDate, fromApiDate, toApiDate } from "@/lib/formatters";
 import { hrHolidaySchema } from "@/lib/hrZod";
-import { validateWithZod } from "@/lib/zod";
+import { clearFieldError, validateWithZod } from "@/lib/zod";
 import type { HrPublicHolidayDto } from "@/types/hr";
 
 export function HolidaysTab({ canManage }: { canManage: boolean }) {
@@ -214,25 +215,28 @@ export function HolidaysTab({ canManage }: { canManage: boolean }) {
         }}
       >
         <div className="space-y-4">
-          <FormField label="Ülke Kodu" required error={errors.countryCode}>
+          <FormErrorSummary errors={errors} />
+          <FormField label="Ülke Kodu" required error={errors.countryCode} hint="2 harfli ISO kodu (örn: TR).">
             <InputText
               value={form.countryCode}
               maxLength={2}
-              onChange={(e) =>
-                setForm((p) => ({ ...p, countryCode: e.target.value }))
-              }
+              onChange={(e) => {
+                setForm((p) => ({ ...p, countryCode: e.target.value }));
+                setErrors((p) => clearFieldError(p, "countryCode"));
+              }}
               className="w-full uppercase"
             />
           </FormField>
           <FormField label="Tarih" required error={errors.date}>
             <Calendar
               value={fromApiDate(form.date)}
-              onChange={(e) =>
+              onChange={(e) => {
                 setForm((p) => ({
                   ...p,
                   date: toApiDate(e.value as Date | null) ?? "",
-                }))
-              }
+                }));
+                setErrors((p) => clearFieldError(p, "date"));
+              }}
               dateFormat="dd.mm.yy"
               showIcon
               className="w-full"
@@ -241,7 +245,10 @@ export function HolidaysTab({ canManage }: { canManage: boolean }) {
           <FormField label="Tatil Adı" required error={errors.name}>
             <InputText
               value={form.name}
-              onChange={(e) => setForm((p) => ({ ...p, name: e.target.value }))}
+              onChange={(e) => {
+                setForm((p) => ({ ...p, name: e.target.value }));
+                setErrors((p) => clearFieldError(p, "name"));
+              }}
               placeholder="Cumhuriyet Bayramı"
               className="w-full"
             />

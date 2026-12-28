@@ -19,6 +19,7 @@ import {
 import { DetailDrawer } from "@/components/shared/DetailDrawer";
 import { ErpDataTable } from "@/components/shared/ErpDataTable";
 import type { ErpColumnDef } from "@/components/shared/ErpDataTable";
+import { FormErrorSummary } from "@/components/shared/FormErrorSummary";
 import { FormField } from "@/components/shared/FormField";
 import { QueryErrorState } from "@/components/shared/QueryErrorState";
 import {
@@ -317,6 +318,7 @@ export function SurveysTab({
         }}
       >
         <div className="space-y-4">
+          <FormErrorSummary errors={errors} />
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
             <FormField label="Kod" required error={errors.code}>
               <InputText

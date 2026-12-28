@@ -11,6 +11,7 @@ import { showGlobalToast } from "@/app/providers";
 import { DetailDrawer } from "@/components/shared/DetailDrawer";
 import { ErpDataTable } from "@/components/shared/ErpDataTable";
 import type { ErpColumnDef } from "@/components/shared/ErpDataTable";
+import { FormErrorSummary } from "@/components/shared/FormErrorSummary";
 import { FormField } from "@/components/shared/FormField";
 import { QueryErrorState } from "@/components/shared/QueryErrorState";
 import { StatusTag } from "@/components/shared/StatusTag";
@@ -22,7 +23,7 @@ import {
 import { mapValidationErrors, showApiErrorToast } from "@/lib/errors";
 import { SGK_INCENTIVE_LABELS, SGK_INCENTIVE_OPTIONS } from "@/lib/hrConstants";
 import { hrBranchSchema } from "@/lib/hrZod";
-import { validateWithZod } from "@/lib/zod";
+import { clearFieldError, validateFieldWithZod, validateWithZod } from "@/lib/zod";
 import type { HrBranchDto, SgkIncentiveType } from "@/types/hr";
 
 const EMPTY = {
@@ -192,22 +193,34 @@ export function BranchesTab({ canManage }: { canManage: boolean }) {
           saveMutation.mutate();
         }}
       >
+        <FormErrorSummary errors={errors} />
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <FormField label="Şube Kodu" required error={errors.code}>
             <InputText
               value={form.code}
               disabled={Boolean(editing)}
-              onChange={(e) => setForm((p) => ({ ...p, code: e.target.value }))}
+              onChange={(e) => {
+                setForm((p) => ({ ...p, code: e.target.value }));
+                setErrors((p) => clearFieldError(p, "code"));
+              }}
               className="w-full"
             />
           </FormField>
-          <FormField label="Ülke Kodu" required error={errors.countryCode}>
+          <FormField label="Ülke Kodu" required error={errors.countryCode} hint="2 harfli ISO kodu (örn: TR).">
             <InputText
               value={form.countryCode}
               maxLength={2}
-              onChange={(e) =>
-                setForm((p) => ({ ...p, countryCode: e.target.value }))
-              }
+              onChange={(e) => {
+                const next = { ...form, countryCode: e.target.value };
+                setForm(next);
+                if (errors.countryCode || errors._form) {
+                  const msg = validateFieldWithZod(hrBranchSchema, next, "countryCode");
+                  setErrors((p) => {
+                    const c = clearFieldError(p, "countryCode");
+                    return msg ? { ...c, countryCode: msg } : c;
+                  });
+                }
+              }}
               className="w-full uppercase"
             />
           </FormField>
@@ -219,7 +232,10 @@ export function BranchesTab({ canManage }: { canManage: boolean }) {
           >
             <InputText
               value={form.name}
-              onChange={(e) => setForm((p) => ({ ...p, name: e.target.value }))}
+              onChange={(e) => {
+                setForm((p) => ({ ...p, name: e.target.value }));
+                setErrors((p) => clearFieldError(p, "name"));
+              }}
               className="w-full"
             />
           </FormField>

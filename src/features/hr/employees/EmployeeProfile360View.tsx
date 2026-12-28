@@ -20,6 +20,7 @@ import type { HrTone } from "@/components/hr/HrUiPrimitives";
 import { DetailDrawer } from "@/components/shared/DetailDrawer";
 import { ErpDataTable } from "@/components/shared/ErpDataTable";
 import type { ErpColumnDef } from "@/components/shared/ErpDataTable";
+import { FormErrorSummary } from "@/components/shared/FormErrorSummary";
 import { FormField } from "@/components/shared/FormField";
 import {
   createHrAssetAssignment,
@@ -1173,6 +1174,7 @@ export function EmployeeProfile360View({
           contractMutation.mutate();
         }}
       >
+        <FormErrorSummary errors={errors} />
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <FormField label="Sözleşme No" required error={errors.contractNumber}>
             <InputText
@@ -1384,6 +1386,7 @@ export function EmployeeProfile360View({
           docMutation.mutate();
         }}
       >
+        <FormErrorSummary errors={errors} />
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <FormField label="Belge Türü" required error={errors.documentType}>
             <Dropdown
@@ -1503,6 +1506,7 @@ export function EmployeeProfile360View({
           compMutation.mutate();
         }}
       >
+        <FormErrorSummary errors={errors} />
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <FormField
             label="Yetkinlik / Sertifika Adı"
@@ -1626,6 +1630,7 @@ export function EmployeeProfile360View({
           assetMutation.mutate();
         }}
       >
+        <FormErrorSummary errors={errors} />
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <FormField label="Tür">
             <Dropdown

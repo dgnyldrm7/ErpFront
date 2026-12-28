@@ -10,19 +10,22 @@ import { InputText } from "primereact/inputtext";
 import { Tag } from "primereact/tag";
 import { showGlobalToast } from "@/app/providers";
 import { DetailDrawer } from "@/components/shared/DetailDrawer";
+import { FormErrorSummary } from "@/components/shared/FormErrorSummary";
 import { FormField } from "@/components/shared/FormField";
 import { QueryErrorState } from "@/components/shared/QueryErrorState";
 import {
   createHrChecklistTemplate,
   getHrChecklistTemplates,
 } from "@/features/hr/lifecycle/api";
-import { showApiErrorToast } from "@/lib/errors";
+import { mapValidationErrors, showApiErrorToast } from "@/lib/errors";
 import {
   CHECKLIST_PROCESS_LABELS,
   CHECKLIST_PROCESS_OPTIONS,
   RESPONSIBLE_TEAM_LABELS,
   RESPONSIBLE_TEAM_OPTIONS,
 } from "@/lib/hrConstants";
+import { hrChecklistTemplateSchema } from "@/lib/hrZod";
+import { clearFieldError, validateFieldWithZod, validateWithZod } from "@/lib/zod";
 import type {
   ChecklistProcessType,
   HrChecklistTemplateItemDto,
@@ -51,6 +54,19 @@ export function ChecklistTemplatesTab({ canManage }: { canManage: boolean }) {
   const [items, setItems] = useState<HrChecklistTemplateItemDto[]>([
     { ...EMPTY_ITEM },
   ]);
+  const [errors, setErrors] = useState<Record<string, string>>({});
+
+  const updateField = <K extends keyof typeof form>(key: K, value: (typeof form)[K]) => {
+    const next = { ...form, [key]: value };
+    setForm(next);
+    if (errors[key] || errors._form) {
+      const msg = validateFieldWithZod(hrChecklistTemplateSchema, { ...next, items }, key);
+      setErrors((prev) => {
+        const cleaned = clearFieldError(prev, key);
+        return msg ? { ...cleaned, [key]: msg } : cleaned;
+      });
+    }
+  };
 
   const templatesQuery = useQuery({
     queryKey: ["hr", "lifecycle", "templates", filterType ?? "all"],
@@ -77,7 +93,10 @@ export function ChecklistTemplatesTab({ canManage }: { canManage: boolean }) {
         life: 2500,
       });
     },
-    onError: (err) => showApiErrorToast(err),
+    onError: (err) => {
+      const apiErr = showApiErrorToast(err);
+      setErrors(mapValidationErrors(apiErr));
+    },
   });
 
   if (templatesQuery.isError) {
@@ -174,26 +193,22 @@ export function ChecklistTemplatesTab({ canManage }: { canManage: boolean }) {
         widthClassName="w-full sm:w-[760px]"
         saving={createMutation.isPending}
         onSave={() => {
-          if (!form.code.trim() || !form.name.trim()) {
-            showGlobalToast({
-              severity: "warn",
-              summary: "Eksik Bilgi",
-              detail: "Kod ve şablon adı zorunludur.",
-              life: 2500,
-            });
+          const check = validateWithZod(hrChecklistTemplateSchema, { ...form, items });
+          if (!check.success) {
+            setErrors(check.fieldErrors);
             return;
           }
+          setErrors({});
           createMutation.mutate();
         }}
       >
         <div className="space-y-4">
+          <FormErrorSummary errors={errors} />
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-            <FormField label="Kod" required>
+            <FormField label="Kod" required error={errors.code} hint="En fazla 40 karakter.">
               <InputText
                 value={form.code}
-                onChange={(e) =>
-                  setForm((p) => ({ ...p, code: e.target.value }))
-                }
+                onChange={(e) => updateField("code", e.target.value)}
                 className="w-full uppercase"
               />
             </FormField>
@@ -207,12 +222,10 @@ export function ChecklistTemplatesTab({ canManage }: { canManage: boolean }) {
                 className="w-full"
               />
             </FormField>
-            <FormField label="Şablon Adı" required>
+            <FormField label="Şablon Adı" required error={errors.name}>
               <InputText
                 value={form.name}
-                onChange={(e) =>
-                  setForm((p) => ({ ...p, name: e.target.value }))
-                }
+                onChange={(e) => updateField("name", e.target.value)}
                 className="w-full"
               />
             </FormField>
@@ -246,15 +259,24 @@ export function ChecklistTemplatesTab({ canManage }: { canManage: boolean }) {
                   <InputText
                     value={it.title}
                     placeholder="Madde başlığı"
-                    onChange={(e) =>
+                    onChange={(e) => {
+                      const val = e.target.value;
                       setItems((prev) =>
                         prev.map((x, i) =>
-                          i === idx ? { ...x, title: e.target.value } : x,
+                          i === idx ? { ...x, title: val } : x,
                         ),
-                      )
-                    }
-                    className="w-full text-xs"
+                      );
+                      setErrors((prev) =>
+                        clearFieldError(prev, `items.${idx}.title`),
+                      );
+                    }}
+                    className={`w-full text-xs ${errors[`items.${idx}.title`] ? "p-invalid" : ""}`}
                   />
+                  {errors[`items.${idx}.title`] ? (
+                    <small className="block text-[10px] font-medium text-red-600">
+                      {errors[`items.${idx}.title`]}
+                    </small>
+                  ) : null}
                 </div>
                 <div className="col-span-6 sm:col-span-3">
                   <Dropdown

@@ -16,6 +16,7 @@ import { useSmoothNavigate } from "@/components/layout/NavigationProgress";
 import { DetailDrawer } from "@/components/shared/DetailDrawer";
 import { ErpDataTable } from "@/components/shared/ErpDataTable";
 import type { ErpColumnDef } from "@/components/shared/ErpDataTable";
+import { FormErrorSummary } from "@/components/shared/FormErrorSummary";
 import { FormField } from "@/components/shared/FormField";
 import { QueryErrorState } from "@/components/shared/QueryErrorState";
 import { useAuth } from "@/features/auth/AuthContext";
@@ -32,7 +33,7 @@ import {
   IBKB_STATUS_OPTIONS,
   PERMISSIONS,
 } from "@/lib/constants";
-import { showApiErrorToast } from "@/lib/errors";
+import { mapValidationErrors, showApiErrorToast } from "@/lib/errors";
 import { formatCurrency, formatDate, fromApiDate, toApiDate } from "@/lib/formatters";
 import { createIbkbSchema, updateIbkbSchema, validateWithZod } from "@/lib/zod";
 import { showGlobalToast } from "@/app/providers";
@@ -124,7 +125,10 @@ function IbkbContent() {
         life: 2500,
       });
     },
-    onError: (err) => showApiErrorToast(err),
+    onError: (err) => {
+      const apiErr = showApiErrorToast(err);
+      setErrors(mapValidationErrors(apiErr));
+    },
   });
 
   const deleteMutation = useMutation({
@@ -455,6 +459,7 @@ function IbkbContent() {
         saving={saveMutation.isPending}
       >
         <div className="space-y-4">
+          <FormErrorSummary errors={errors} />
           {!editing ? (
             <FormField
               label="Sipariş"

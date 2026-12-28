@@ -14,6 +14,7 @@ import { showGlobalToast } from "@/app/providers";
 import { DetailDrawer } from "@/components/shared/DetailDrawer";
 import { ErpDataTable } from "@/components/shared/ErpDataTable";
 import type { ErpColumnDef } from "@/components/shared/ErpDataTable";
+import { FormErrorSummary } from "@/components/shared/FormErrorSummary";
 import { FormField } from "@/components/shared/FormField";
 import { QueryErrorState } from "@/components/shared/QueryErrorState";
 import { getHrEmployees } from "@/features/hr/employees/api";
@@ -22,12 +23,14 @@ import {
   createHrAttendanceRecord,
   getHrAttendanceRecords,
 } from "@/features/hr/timesheets/api";
-import { showApiErrorToast } from "@/lib/errors";
+import { mapValidationErrors, showApiErrorToast } from "@/lib/errors";
 import { formatDate, formatTime, fromApiDate, toApiDate, toApiTime } from "@/lib/formatters";
 import {
   ATTENDANCE_STATUS_META,
   ATTENDANCE_STATUS_OPTIONS,
 } from "@/lib/hrConstants";
+import { hrAttendanceAdjustSchema, hrAttendanceSchema } from "@/lib/hrZod";
+import { clearFieldError, validateFieldWithZod, validateWithZod } from "@/lib/zod";
 import type { AttendanceStatus, HrAttendanceRecordDto } from "@/types/hr";
 
 export function AttendanceTab({ canManage }: { canManage: boolean }) {
@@ -61,6 +64,35 @@ export function AttendanceTab({ canManage }: { canManage: boolean }) {
     sgkMissingDayCode: "",
     resolveException: true,
   });
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  const [adjustErrors, setAdjustErrors] = useState<Record<string, string>>({});
+
+  const updateFormField = <K extends keyof typeof form>(key: K, value: (typeof form)[K]) => {
+    const next = { ...form, [key]: value };
+    setForm(next);
+    if (errors[key] || errors._form) {
+      const msg = validateFieldWithZod(hrAttendanceSchema, next, key);
+      setErrors((prev) => {
+        const cleaned = clearFieldError(prev, key);
+        return msg ? { ...cleaned, [key]: msg } : cleaned;
+      });
+    }
+  };
+
+  const updateAdjustField = <K extends keyof typeof adjustForm>(
+    key: K,
+    value: (typeof adjustForm)[K],
+  ) => {
+    const next = { ...adjustForm, [key]: value };
+    setAdjustForm(next);
+    if (adjustErrors[key] || adjustErrors._form) {
+      const msg = validateFieldWithZod(hrAttendanceAdjustSchema, next, key);
+      setAdjustErrors((prev) => {
+        const cleaned = clearFieldError(prev, key);
+        return msg ? { ...cleaned, [key]: msg } : cleaned;
+      });
+    }
+  };
 
   const employeesQuery = useQuery({
     queryKey: ["hr", "employees", "dropdown"],
@@ -110,7 +142,10 @@ export function AttendanceTab({ canManage }: { canManage: boolean }) {
         life: 2500,
       });
     },
-    onError: (err) => showApiErrorToast(err),
+    onError: (err) => {
+      const apiErr = showApiErrorToast(err);
+      setErrors(mapValidationErrors(apiErr));
+    },
   });
 
   const adjustMutation = useMutation({
@@ -134,7 +169,10 @@ export function AttendanceTab({ canManage }: { canManage: boolean }) {
         life: 2500,
       });
     },
-    onError: (err) => showApiErrorToast(err),
+    onError: (err) => {
+      const apiErr = showApiErrorToast(err);
+      setAdjustErrors(mapValidationErrors(apiErr));
+    },
   });
 
   const columns: ErpColumnDef<HrAttendanceRecordDto>[] = [
@@ -249,7 +287,10 @@ export function AttendanceTab({ canManage }: { canManage: boolean }) {
               label="Devam Kaydı Ekle"
               icon="pi pi-plus"
               size="small"
-              onClick={() => setCreateOpen(true)}
+              onClick={() => {
+                setErrors({});
+                setCreateOpen(true);
+              }}
             />
           ) : null
         }
@@ -264,6 +305,7 @@ export function AttendanceTab({ canManage }: { canManage: boolean }) {
                   size="small"
                   onClick={() => {
                     setAdjusting(row);
+                    setAdjustErrors({});
                     setAdjustForm({
                       checkInTime: row.checkInTime?.slice(0, 5) ?? "08:30",
                       checkOutTime: row.checkOutTime?.slice(0, 5) ?? "18:30",
@@ -286,39 +328,32 @@ export function AttendanceTab({ canManage }: { canManage: boolean }) {
         title="Devam Kaydı Ekle"
         saving={createMutation.isPending}
         onSave={() => {
-          if (!form.employeeId) {
-            showGlobalToast({
-              severity: "warn",
-              summary: "Eksik Bilgi",
-              detail: "Personel seçimi zorunludur.",
-              life: 2500,
-            });
+          const check = validateWithZod(hrAttendanceSchema, form);
+          if (!check.success) {
+            setErrors(check.fieldErrors);
             return;
           }
+          setErrors({});
           createMutation.mutate();
         }}
       >
+        <FormErrorSummary errors={errors} />
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-          <FormField label="Personel" required className="sm:col-span-2">
+          <FormField label="Personel" required error={errors.employeeId} className="sm:col-span-2">
             <Dropdown
               value={form.employeeId}
               options={empOptions}
-              onChange={(e) =>
-                setForm((p) => ({ ...p, employeeId: e.value ?? "" }))
-              }
+              onChange={(e) => updateFormField("employeeId", e.value ?? "")}
               filter
               placeholder="Personel seçin"
               className="w-full"
             />
           </FormField>
-          <FormField label="Tarih" required>
+          <FormField label="Tarih" required error={errors.workDate}>
             <Calendar
               value={fromApiDate(form.workDate)}
               onChange={(e) =>
-                setForm((p) => ({
-                  ...p,
-                  workDate: toApiDate(e.value as Date | null) ?? "",
-                }))
+                updateFormField("workDate", toApiDate(e.value as Date | null) ?? "")
               }
               dateFormat="dd.mm.yy"
               showIcon
@@ -353,12 +388,10 @@ export function AttendanceTab({ canManage }: { canManage: boolean }) {
               className="w-full"
             />
           </FormField>
-          <FormField label="Mola (dk)">
+          <FormField label="Mola (dk)" error={errors.breakMinutes}>
             <InputNumber
               value={form.breakMinutes}
-              onValueChange={(e) =>
-                setForm((p) => ({ ...p, breakMinutes: e.value ?? 60 }))
-              }
+              onValueChange={(e) => updateFormField("breakMinutes", e.value ?? 0)}
               className="w-full"
             />
           </FormField>
@@ -410,18 +443,16 @@ export function AttendanceTab({ canManage }: { canManage: boolean }) {
         }
         saving={adjustMutation.isPending}
         onSave={() => {
-          if (!adjustForm.adjustmentReason.trim()) {
-            showGlobalToast({
-              severity: "warn",
-              summary: "Gerekçe Gerekli",
-              detail: "Düzeltme gerekçesi zorunludur.",
-              life: 2500,
-            });
+          const check = validateWithZod(hrAttendanceAdjustSchema, adjustForm);
+          if (!check.success) {
+            setAdjustErrors(check.fieldErrors);
             return;
           }
+          setAdjustErrors({});
           adjustMutation.mutate();
         }}
       >
+        <FormErrorSummary errors={adjustErrors} />
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <FormField label="Giriş Saati">
             <InputText
@@ -443,12 +474,10 @@ export function AttendanceTab({ canManage }: { canManage: boolean }) {
               className="w-full"
             />
           </FormField>
-          <FormField label="Çalışılan Dakika">
+          <FormField label="Çalışılan Dakika" error={adjustErrors.workedMinutes}>
             <InputNumber
               value={adjustForm.workedMinutes}
-              onValueChange={(e) =>
-                setAdjustForm((p) => ({ ...p, workedMinutes: e.value ?? 0 }))
-              }
+              onValueChange={(e) => updateAdjustField("workedMinutes", e.value ?? 0)}
               className="w-full"
             />
           </FormField>
@@ -465,15 +494,14 @@ export function AttendanceTab({ canManage }: { canManage: boolean }) {
           <FormField
             label="Düzeltme Gerekçesi"
             required
+            error={adjustErrors.adjustmentReason}
+            hint="En az 3 karakter."
             className="sm:col-span-2"
           >
             <InputTextarea
               value={adjustForm.adjustmentReason}
               onChange={(e) =>
-                setAdjustForm((p) => ({
-                  ...p,
-                  adjustmentReason: e.target.value,
-                }))
+                updateAdjustField("adjustmentReason", e.target.value)
               }
               rows={2}
               className="w-full"

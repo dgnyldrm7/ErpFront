@@ -10,13 +10,16 @@ import { InputTextarea } from "primereact/inputtextarea";
 import { Tag } from "primereact/tag";
 import { showGlobalToast } from "@/app/providers";
 import { DetailDrawer } from "@/components/shared/DetailDrawer";
+import { FormErrorSummary } from "@/components/shared/FormErrorSummary";
 import { FormField } from "@/components/shared/FormField";
 import { QueryErrorState } from "@/components/shared/QueryErrorState";
 import {
   createHrLeavePolicy,
   getHrLeavePolicies,
 } from "@/features/hr/leaves/api";
-import { showApiErrorToast } from "@/lib/errors";
+import { mapValidationErrors, showApiErrorToast } from "@/lib/errors";
+import { hrLeavePolicySchema } from "@/lib/hrZod";
+import { clearFieldError, validateFieldWithZod, validateWithZod } from "@/lib/zod";
 import type { HrLeavePolicyRuleDto } from "@/types/hr";
 
 const NEW_RULE: HrLeavePolicyRuleDto = {
@@ -43,6 +46,19 @@ export function LeavePoliciesTab({ canManage }: { canManage: boolean }) {
   const [rules, setRules] = useState<HrLeavePolicyRuleDto[]>([
     { ...NEW_RULE, ruleName: "1-5 Yıl Kıdem", entitledDays: 14, priority: 1 },
   ]);
+  const [errors, setErrors] = useState<Record<string, string>>({});
+
+  const updateField = <K extends keyof typeof form>(key: K, value: (typeof form)[K]) => {
+    const next = { ...form, [key]: value };
+    setForm(next);
+    if (errors[key] || errors._form) {
+      const msg = validateFieldWithZod(hrLeavePolicySchema, { ...next, rules }, key);
+      setErrors((prev) => {
+        const cleaned = clearFieldError(prev, key);
+        return msg ? { ...cleaned, [key]: msg } : cleaned;
+      });
+    }
+  };
 
   const policiesQuery = useQuery({
     queryKey: ["hr", "leaves", "policies"],
@@ -71,7 +87,10 @@ export function LeavePoliciesTab({ canManage }: { canManage: boolean }) {
         life: 2500,
       });
     },
-    onError: (err) => showApiErrorToast(err),
+    onError: (err) => {
+      const apiErr = showApiErrorToast(err);
+      setErrors(mapValidationErrors(apiErr));
+    },
   });
 
   if (policiesQuery.isError) {
@@ -93,7 +112,10 @@ export function LeavePoliciesTab({ canManage }: { canManage: boolean }) {
             label="Yeni İzin Politikası"
             icon="pi pi-plus"
             size="small"
-            onClick={() => setCreateOpen(true)}
+            onClick={() => {
+              setErrors({});
+              setCreateOpen(true);
+            }}
           />
         ) : null}
       </div>
@@ -175,45 +197,37 @@ export function LeavePoliciesTab({ canManage }: { canManage: boolean }) {
         widthClassName="w-full sm:w-[760px]"
         saving={createMutation.isPending}
         onSave={() => {
-          if (!form.code.trim() || !form.name.trim()) {
-            showGlobalToast({
-              severity: "warn",
-              summary: "Eksik Bilgi",
-              detail: "Kod ve ad zorunludur.",
-              life: 2500,
-            });
+          const check = validateWithZod(hrLeavePolicySchema, { ...form, rules });
+          if (!check.success) {
+            setErrors(check.fieldErrors);
             return;
           }
+          setErrors({});
           createMutation.mutate();
         }}
       >
         <div className="space-y-4">
+          <FormErrorSummary errors={errors} />
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-            <FormField label="Kod" required>
+            <FormField label="Kod" required error={errors.code} hint="En fazla 40 karakter.">
               <InputText
                 value={form.code}
-                onChange={(e) =>
-                  setForm((p) => ({ ...p, code: e.target.value }))
-                }
+                onChange={(e) => updateField("code", e.target.value)}
                 className="w-full uppercase"
               />
             </FormField>
-            <FormField label="Ad" required className="sm:col-span-2">
+            <FormField label="Ad" required error={errors.name} className="sm:col-span-2">
               <InputText
                 value={form.name}
-                onChange={(e) =>
-                  setForm((p) => ({ ...p, name: e.target.value }))
-                }
+                onChange={(e) => updateField("name", e.target.value)}
                 className="w-full"
               />
             </FormField>
-            <FormField label="Ülke Kodu">
+            <FormField label="Ülke Kodu" required error={errors.countryCode} hint="2 harfli ISO kodu (örn: TR).">
               <InputText
                 value={form.countryCode}
                 maxLength={2}
-                onChange={(e) =>
-                  setForm((p) => ({ ...p, countryCode: e.target.value }))
-                }
+                onChange={(e) => updateField("countryCode", e.target.value)}
                 className="w-full uppercase"
               />
             </FormField>
@@ -268,15 +282,24 @@ export function LeavePoliciesTab({ canManage }: { canManage: boolean }) {
                   <label className="text-[10px] text-slate-500">Kural Adı</label>
                   <InputText
                     value={r.ruleName}
-                    onChange={(e) =>
+                    onChange={(e) => {
+                      const val = e.target.value;
                       setRules((prev) =>
                         prev.map((x, i) =>
-                          i === idx ? { ...x, ruleName: e.target.value } : x,
+                          i === idx ? { ...x, ruleName: val } : x,
                         ),
-                      )
-                    }
-                    className="w-full text-xs"
+                      );
+                      setErrors((prev) =>
+                        clearFieldError(prev, `rules.${idx}.ruleName`),
+                      );
+                    }}
+                    className={`w-full text-xs ${errors[`rules.${idx}.ruleName`] ? "p-invalid" : ""}`}
                   />
+                  {errors[`rules.${idx}.ruleName`] ? (
+                    <small className="block text-[10px] font-medium text-red-600">
+                      {errors[`rules.${idx}.ruleName`]}
+                    </small>
+                  ) : null}
                 </div>
                 <div className="col-span-4 sm:col-span-2">
                   <label className="text-[10px] text-slate-500">Min Kıdem</label>

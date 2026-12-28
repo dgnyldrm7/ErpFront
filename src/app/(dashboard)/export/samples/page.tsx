@@ -16,6 +16,7 @@ import { useSmoothNavigate } from "@/components/layout/NavigationProgress";
 import { DetailDrawer } from "@/components/shared/DetailDrawer";
 import { ErpDataTable } from "@/components/shared/ErpDataTable";
 import type { ErpColumnDef } from "@/components/shared/ErpDataTable";
+import { FormErrorSummary } from "@/components/shared/FormErrorSummary";
 import { FormField } from "@/components/shared/FormField";
 import { QueryErrorState } from "@/components/shared/QueryErrorState";
 import { useAuth } from "@/features/auth/AuthContext";
@@ -37,7 +38,7 @@ import {
   SAMPLE_STATUS_META,
   SAMPLE_STATUS_OPTIONS,
 } from "@/lib/constants";
-import { showApiErrorToast } from "@/lib/errors";
+import { mapValidationErrors, showApiErrorToast } from "@/lib/errors";
 import { formatDate, formatNumber, fromApiDate, toApiDate } from "@/lib/formatters";
 import {
   convertSampleSchema,
@@ -175,7 +176,10 @@ function SamplesContent() {
         life: 2500,
       });
     },
-    onError: (err) => showApiErrorToast(err),
+    onError: (err) => {
+      const apiErr = showApiErrorToast(err);
+      setErrors(mapValidationErrors(apiErr));
+    },
   });
 
   const statusMutation = useMutation({
@@ -577,6 +581,7 @@ function SamplesContent() {
         saving={saveMutation.isPending}
       >
         <div className="space-y-4">
+          <FormErrorSummary errors={errors} />
           {!editing ? (
             <FormField
               label="Müşteri"

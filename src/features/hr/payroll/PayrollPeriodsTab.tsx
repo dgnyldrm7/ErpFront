@@ -17,6 +17,7 @@ import {
 import { DetailDrawer } from "@/components/shared/DetailDrawer";
 import { ErpDataTable } from "@/components/shared/ErpDataTable";
 import type { ErpColumnDef } from "@/components/shared/ErpDataTable";
+import { FormErrorSummary } from "@/components/shared/FormErrorSummary";
 import { FormField } from "@/components/shared/FormField";
 import { QueryErrorState } from "@/components/shared/QueryErrorState";
 import { getHrBranches } from "@/features/hr/organization/api";
@@ -30,13 +31,15 @@ import {
   getHrPayrollPeriodById,
   getHrPayrollPeriods,
 } from "@/features/hr/payroll/api";
-import { showApiErrorToast } from "@/lib/errors";
+import { mapValidationErrors, showApiErrorToast } from "@/lib/errors";
 import { formatCurrency, formatPercent } from "@/lib/formatters";
 import {
   PAYROLL_LINE_CATEGORY_META,
   PAYROLL_PERIOD_STATUS_META,
   TR_MONTH_OPTIONS,
 } from "@/lib/hrConstants";
+import { hrPayrollPeriodSchema } from "@/lib/hrZod";
+import { clearFieldError, validateWithZod } from "@/lib/zod";
 import type {
   HrPayrollApprovalResultDto,
   HrPayrollPeriodSummaryDto,
@@ -68,6 +71,7 @@ export function PayrollPeriodsTab({
     parameterSetId: null as string | null,
     notes: "",
   });
+  const [errors, setErrors] = useState<Record<string, string>>({});
 
   const branchesQuery = useQuery({
     queryKey: ["hr", "branches", { includeInactive: false }],
@@ -112,7 +116,10 @@ export function PayrollPeriodsTab({
         life: 2500,
       });
     },
-    onError: (err) => showApiErrorToast(err),
+    onError: (err) => {
+      const apiErr = showApiErrorToast(err);
+      setErrors(mapValidationErrors(apiErr));
+    },
   });
 
   const calcMutation = useMutation({
@@ -391,24 +398,37 @@ export function PayrollPeriodsTab({
         onHide={() => setCreateOpen(false)}
         title="Yeni Bordro Dönemi"
         saving={createMutation.isPending}
-        onSave={() => createMutation.mutate()}
+        onSave={() => {
+          const check = validateWithZod(hrPayrollPeriodSchema, form);
+          if (!check.success) {
+            setErrors(check.fieldErrors);
+            return;
+          }
+          setErrors({});
+          createMutation.mutate();
+        }}
       >
+        <FormErrorSummary errors={errors} />
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-          <FormField label="Yıl">
+          <FormField label="Yıl" required error={errors.year}>
             <InputNumber
               value={form.year}
-              onValueChange={(e) =>
-                setForm((p) => ({ ...p, year: e.value ?? 2026 }))
-              }
+              onValueChange={(e) => {
+                setForm((p) => ({ ...p, year: e.value ?? 0 }));
+                setErrors((p) => clearFieldError(p, "year"));
+              }}
               useGrouping={false}
               className="w-full"
             />
           </FormField>
-          <FormField label="Ay">
+          <FormField label="Ay" required error={errors.month}>
             <Dropdown
               value={form.month}
               options={TR_MONTH_OPTIONS}
-              onChange={(e) => setForm((p) => ({ ...p, month: e.value }))}
+              onChange={(e) => {
+                setForm((p) => ({ ...p, month: e.value }));
+                setErrors((p) => clearFieldError(p, "month"));
+              }}
               className="w-full"
             />
           </FormField>

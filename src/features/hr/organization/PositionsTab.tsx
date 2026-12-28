@@ -11,6 +11,7 @@ import { showGlobalToast } from "@/app/providers";
 import { DetailDrawer } from "@/components/shared/DetailDrawer";
 import { ErpDataTable } from "@/components/shared/ErpDataTable";
 import type { ErpColumnDef } from "@/components/shared/ErpDataTable";
+import { FormErrorSummary } from "@/components/shared/FormErrorSummary";
 import { FormField } from "@/components/shared/FormField";
 import { QueryErrorState } from "@/components/shared/QueryErrorState";
 import { StatusTag } from "@/components/shared/StatusTag";
@@ -22,7 +23,7 @@ import {
 } from "@/features/hr/organization/api";
 import { mapValidationErrors, showApiErrorToast } from "@/lib/errors";
 import { hrPositionSchema } from "@/lib/hrZod";
-import { validateWithZod } from "@/lib/zod";
+import { clearFieldError, validateWithZod } from "@/lib/zod";
 import type { HrPositionDto } from "@/types/hr";
 
 const EMPTY = {
@@ -203,12 +204,16 @@ export function PositionsTab({ canManage }: { canManage: boolean }) {
           saveMutation.mutate();
         }}
       >
+        <FormErrorSummary errors={errors} />
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <FormField label="Pozisyon Kodu" required error={errors.code}>
             <InputText
               value={form.code}
               disabled={Boolean(editing)}
-              onChange={(e) => setForm((p) => ({ ...p, code: e.target.value }))}
+              onChange={(e) => {
+                setForm((p) => ({ ...p, code: e.target.value }));
+                setErrors((p) => clearFieldError(p, "code"));
+              }}
               className="w-full"
             />
           </FormField>
@@ -230,9 +235,10 @@ export function PositionsTab({ canManage }: { canManage: boolean }) {
           >
             <InputText
               value={form.title}
-              onChange={(e) =>
-                setForm((p) => ({ ...p, title: e.target.value }))
-              }
+              onChange={(e) => {
+                setForm((p) => ({ ...p, title: e.target.value }));
+                setErrors((p) => clearFieldError(p, "title"));
+              }}
               className="w-full"
             />
           </FormField>
@@ -245,9 +251,10 @@ export function PositionsTab({ canManage }: { canManage: boolean }) {
             <Dropdown
               value={form.departmentId}
               options={deptOptions}
-              onChange={(e) =>
-                setForm((p) => ({ ...p, departmentId: e.value }))
-              }
+              onChange={(e) => {
+                setForm((p) => ({ ...p, departmentId: e.value }));
+                setErrors((p) => clearFieldError(p, "departmentId"));
+              }}
               className="w-full"
             />
           </FormField>

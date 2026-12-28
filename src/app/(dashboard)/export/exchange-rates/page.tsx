@@ -12,6 +12,7 @@ import { InputNumber } from "primereact/inputnumber";
 import { Skeleton } from "primereact/skeleton";
 import { Tag } from "primereact/tag";
 import { PermissionGate } from "@/components/auth/PermissionGate";
+import { FormErrorSummary } from "@/components/shared/FormErrorSummary";
 import { FormField } from "@/components/shared/FormField";
 import { QueryErrorState } from "@/components/shared/QueryErrorState";
 import { useAuth } from "@/features/auth/AuthContext";
@@ -20,7 +21,7 @@ import {
   saveManualExchangeRate,
 } from "@/features/export/finance/api";
 import { CURRENCY_OPTIONS, PERMISSIONS } from "@/lib/constants";
-import { showApiErrorToast } from "@/lib/errors";
+import { mapValidationErrors, showApiErrorToast } from "@/lib/errors";
 import { formatDate, formatDateTime, formatRate, toApiDate } from "@/lib/formatters";
 import { manualExchangeRateSchema, validateWithZod } from "@/lib/zod";
 import { showGlobalToast } from "@/app/providers";
@@ -70,7 +71,10 @@ function ExchangeRatesContent() {
         life: 2500,
       });
     },
-    onError: (err) => showApiErrorToast(err),
+    onError: (err) => {
+      const apiErr = showApiErrorToast(err);
+      setErrors(mapValidationErrors(apiErr));
+    },
   });
 
   const handleSave = () => {
@@ -367,6 +371,7 @@ function ExchangeRatesContent() {
         className="w-[92vw] max-w-md"
       >
         <div className="space-y-4 pt-1">
+          <FormErrorSummary errors={errors} />
           <div className="grid grid-cols-2 gap-4">
             <FormField label="Para Birimi" htmlFor="mr-cur">
               <Dropdown

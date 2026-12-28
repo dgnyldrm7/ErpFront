@@ -11,6 +11,7 @@ import { showGlobalToast } from "@/app/providers";
 import { DetailDrawer } from "@/components/shared/DetailDrawer";
 import { ErpDataTable } from "@/components/shared/ErpDataTable";
 import type { ErpColumnDef } from "@/components/shared/ErpDataTable";
+import { FormErrorSummary } from "@/components/shared/FormErrorSummary";
 import { FormField } from "@/components/shared/FormField";
 import { QueryErrorState } from "@/components/shared/QueryErrorState";
 import { StatusTag } from "@/components/shared/StatusTag";
@@ -18,9 +19,11 @@ import {
   createHrWorkSchedule,
   getHrWorkSchedules,
 } from "@/features/hr/organization/api";
-import { showApiErrorToast } from "@/lib/errors";
+import { mapValidationErrors, showApiErrorToast } from "@/lib/errors";
 import { toApiTime } from "@/lib/formatters";
 import { TR_DAY_LABELS } from "@/lib/hrConstants";
+import { hrWorkScheduleSchema } from "@/lib/hrZod";
+import { clearFieldError, validateFieldWithZod, validateWithZod } from "@/lib/zod";
 import type {
   HrWorkScheduleDayDto,
   HrWorkScheduleTemplateDto,
@@ -53,6 +56,19 @@ export function WorkSchedulesTab({ canManage }: { canManage: boolean }) {
     useCustomDays: false,
   });
   const [days, setDays] = useState<HrWorkScheduleDayDto[]>(DEFAULT_DAYS);
+  const [errors, setErrors] = useState<Record<string, string>>({});
+
+  const updateField = <K extends keyof typeof form>(key: K, value: (typeof form)[K]) => {
+    const next = { ...form, [key]: value };
+    setForm(next);
+    if (errors[key] || errors._form) {
+      const fieldMsg = validateFieldWithZod(hrWorkScheduleSchema, next, key);
+      setErrors((prev) => {
+        const cleaned = clearFieldError(prev, key);
+        return fieldMsg ? { ...cleaned, [key]: fieldMsg } : cleaned;
+      });
+    }
+  };
 
   const schedulesQuery = useQuery({
     queryKey: ["hr", "work-schedules", countryFilter],
@@ -90,7 +106,10 @@ export function WorkSchedulesTab({ canManage }: { canManage: boolean }) {
         life: 2500,
       });
     },
-    onError: (err) => showApiErrorToast(err),
+    onError: (err) => {
+      const apiErr = showApiErrorToast(err);
+      setErrors(mapValidationErrors(apiErr));
+    },
   });
 
   const columns: ErpColumnDef<HrWorkScheduleTemplateDto>[] = [
@@ -164,6 +183,7 @@ export function WorkSchedulesTab({ canManage }: { canManage: boolean }) {
                   useCustomDays: false,
                 });
                 setDays(DEFAULT_DAYS);
+                setErrors({});
                 setDrawerOpen(true);
               }}
             />
@@ -179,84 +199,86 @@ export function WorkSchedulesTab({ canManage }: { canManage: boolean }) {
         widthClassName="w-full sm:w-[680px]"
         saving={createMutation.isPending}
         onSave={() => {
-          if (!form.code.trim() || !form.name.trim()) {
-            showGlobalToast({
-              severity: "warn",
-              summary: "Eksik Bilgi",
-              detail: "Kod ve ad alanları zorunludur.",
-              life: 3000,
-            });
+          const check = validateWithZod(hrWorkScheduleSchema, form);
+          if (!check.success) {
+            setErrors(check.fieldErrors);
             return;
           }
+          setErrors({});
           createMutation.mutate();
         }}
       >
         <div className="space-y-4">
+          <FormErrorSummary errors={errors} />
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <FormField label="Şablon Kodu" required>
+            <FormField
+              label="Şablon Kodu"
+              required
+              error={errors.code}
+              hint="En fazla 40 karakter (örn: TR-STD-45)."
+            >
               <InputText
                 value={form.code}
                 placeholder="TR-STD-45"
-                onChange={(e) =>
-                  setForm((p) => ({ ...p, code: e.target.value }))
-                }
+                onChange={(e) => updateField("code", e.target.value)}
+                onBlur={() => {
+                  const msg = validateFieldWithZod(hrWorkScheduleSchema, form, "code");
+                  if (msg) setErrors((p) => ({ ...p, code: msg }));
+                }}
                 className="w-full"
               />
             </FormField>
-            <FormField label="Ülke Kodu" required>
+            <FormField
+              label="Ülke Kodu"
+              required
+              error={errors.countryCode}
+              hint="2 harfli ISO kodu (örn: TR)."
+            >
               <InputText
                 value={form.countryCode}
                 maxLength={2}
-                onChange={(e) =>
-                  setForm((p) => ({ ...p, countryCode: e.target.value }))
-                }
+                onChange={(e) => updateField("countryCode", e.target.value)}
+                onBlur={() => {
+                  const msg = validateFieldWithZod(hrWorkScheduleSchema, form, "countryCode");
+                  if (msg) setErrors((p) => ({ ...p, countryCode: msg }));
+                }}
                 className="w-full uppercase"
               />
             </FormField>
-            <FormField label="Şablon Adı" required className="sm:col-span-2">
+            <FormField label="Şablon Adı" required error={errors.name} className="sm:col-span-2">
               <InputText
                 value={form.name}
-                onChange={(e) =>
-                  setForm((p) => ({ ...p, name: e.target.value }))
-                }
+                onChange={(e) => updateField("name", e.target.value)}
                 className="w-full"
               />
             </FormField>
-            <FormField label="Haftalık Saat">
+            <FormField label="Haftalık Saat" required error={errors.weeklyHours}>
               <InputNumber
                 value={form.weeklyHours}
-                onValueChange={(e) =>
-                  setForm((p) => ({ ...p, weeklyHours: e.value ?? 45 }))
-                }
+                onValueChange={(e) => updateField("weeklyHours", e.value ?? 0)}
                 className="w-full"
               />
             </FormField>
-            <FormField label="Günlük Standart Saat">
+            <FormField label="Günlük Standart Saat" required error={errors.dailyStandardHours}>
               <InputNumber
                 value={form.dailyStandardHours}
-                onValueChange={(e) =>
-                  setForm((p) => ({ ...p, dailyStandardHours: e.value ?? 9 }))
-                }
+                onValueChange={(e) => updateField("dailyStandardHours", e.value ?? 0)}
                 minFractionDigits={0}
                 maxFractionDigits={2}
                 className="w-full"
               />
             </FormField>
-            <FormField label="Günlük Mola (dk)">
+            <FormField label="Günlük Mola (dk)" error={errors.breakMinutesPerDay}>
               <InputNumber
                 value={form.breakMinutesPerDay}
-                onValueChange={(e) =>
-                  setForm((p) => ({ ...p, breakMinutesPerDay: e.value ?? 60 }))
-                }
+                onValueChange={(e) => updateField("breakMinutesPerDay", e.value ?? 0)}
                 className="w-full"
               />
             </FormField>
-            <FormField label="Zaman Dilimi">
+            <FormField label="Zaman Dilimi" required error={errors.timeZoneId}>
               <InputText
                 value={form.timeZoneId}
-                onChange={(e) =>
-                  setForm((p) => ({ ...p, timeZoneId: e.target.value }))
-                }
+                onChange={(e) => updateField("timeZoneId", e.target.value)}
                 className="w-full"
               />
             </FormField>

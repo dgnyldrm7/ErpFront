@@ -15,6 +15,7 @@ import {
 import { DetailDrawer } from "@/components/shared/DetailDrawer";
 import { ErpDataTable } from "@/components/shared/ErpDataTable";
 import type { ErpColumnDef } from "@/components/shared/ErpDataTable";
+import { FormErrorSummary } from "@/components/shared/FormErrorSummary";
 import { FormField } from "@/components/shared/FormField";
 import { QueryErrorState } from "@/components/shared/QueryErrorState";
 import {
@@ -23,13 +24,15 @@ import {
   getHrPaymentBatches,
   updateHrPaymentBatchItemStatus,
 } from "@/features/hr/finance/api";
-import { showApiErrorToast } from "@/lib/errors";
+import { mapValidationErrors, showApiErrorToast } from "@/lib/errors";
 import { formatCurrency, formatDate, formatIban } from "@/lib/formatters";
 import {
   PAYMENT_BATCH_STATUS_META,
   PAYMENT_ITEM_STATUS_META,
   PAYMENT_ITEM_STATUS_OPTIONS,
 } from "@/lib/hrConstants";
+import { hrPaymentItemStatusSchema } from "@/lib/hrZod";
+import { clearFieldError, validateWithZod } from "@/lib/zod";
 import type {
   HrPaymentBatchDto,
   HrPaymentBatchItemDto,
@@ -53,6 +56,7 @@ export function PaymentBatchesTab({ canManage }: { canManage: boolean }) {
   const [itemStatus, setItemStatus] = useState<PaymentItemStatus>("Paid");
   const [paymentRef, setPaymentRef] = useState("");
   const [failureReason, setFailureReason] = useState("");
+  const [errors, setErrors] = useState<Record<string, string>>({});
 
   const batchesQuery = useQuery({
     queryKey: ["hr", "finance", "payment-batches"],
@@ -84,7 +88,10 @@ export function PaymentBatchesTab({ canManage }: { canManage: boolean }) {
         life: 3000,
       });
     },
-    onError: (err) => showApiErrorToast(err),
+    onError: (err) => {
+      const apiErr = showApiErrorToast(err);
+      setErrors(mapValidationErrors(apiErr));
+    },
   });
 
   const handleExport = async (batch: HrPaymentBatchDto) => {
@@ -252,6 +259,7 @@ export function PaymentBatchesTab({ canManage }: { canManage: boolean }) {
                             );
                             setPaymentRef(item.paymentReference ?? "");
                             setFailureReason(item.failureReason ?? "");
+                            setErrors({});
                           }}
                         />
                       ) : null}
@@ -299,18 +307,34 @@ export function PaymentBatchesTab({ canManage }: { canManage: boolean }) {
         title="Ödeme Satırı Durumu"
         subtitle={editingItem?.employeeFullName}
         saving={updateItemMutation.isPending}
-        onSave={() => updateItemMutation.mutate()}
+        onSave={() => {
+          const check = validateWithZod(hrPaymentItemStatusSchema, {
+            status: itemStatus,
+            paymentReference: paymentRef,
+            failureReason,
+          });
+          if (!check.success) {
+            setErrors(check.fieldErrors);
+            return;
+          }
+          setErrors({});
+          updateItemMutation.mutate();
+        }}
       >
         <div className="space-y-4">
-          <FormField label="Durum">
+          <FormErrorSummary errors={errors} />
+          <FormField label="Durum" error={errors.status}>
             <Dropdown
               value={itemStatus}
               options={PAYMENT_ITEM_STATUS_OPTIONS}
-              onChange={(e) => setItemStatus(e.value)}
+              onChange={(e) => {
+                setItemStatus(e.value);
+                setErrors((p) => clearFieldError(p, "failureReason"));
+              }}
               className="w-full"
             />
           </FormField>
-          <FormField label="EFT / Dekont Referans No">
+          <FormField label="EFT / Dekont Referans No" error={errors.paymentReference}>
             <InputText
               value={paymentRef}
               placeholder="EFT-20260131-88912"
@@ -319,10 +343,13 @@ export function PaymentBatchesTab({ canManage }: { canManage: boolean }) {
             />
           </FormField>
           {itemStatus === "Failed" ? (
-            <FormField label="Başarısızlık Nedeni">
+            <FormField label="Başarısızlık Nedeni" required error={errors.failureReason}>
               <InputTextarea
                 value={failureReason}
-                onChange={(e) => setFailureReason(e.target.value)}
+                onChange={(e) => {
+                  setFailureReason(e.target.value);
+                  setErrors((p) => clearFieldError(p, "failureReason"));
+                }}
                 rows={2}
                 className="w-full"
               />

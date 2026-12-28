@@ -10,6 +10,7 @@ import { PermissionGate } from "@/components/auth/PermissionGate";
 import { DetailDrawer } from "@/components/shared/DetailDrawer";
 import { ErpDataTable } from "@/components/shared/ErpDataTable";
 import type { ErpColumnDef } from "@/components/shared/ErpDataTable";
+import { FormErrorSummary } from "@/components/shared/FormErrorSummary";
 import { FormField } from "@/components/shared/FormField";
 import { QueryErrorState } from "@/components/shared/QueryErrorState";
 import { useAuth } from "@/features/auth/AuthContext";
@@ -20,7 +21,7 @@ import {
   updateLogisticsContact,
 } from "@/features/export/logistics/api";
 import { PERMISSIONS } from "@/lib/constants";
-import { showApiErrorToast } from "@/lib/errors";
+import { mapValidationErrors, showApiErrorToast } from "@/lib/errors";
 import { logisticsContactSchema, validateWithZod } from "@/lib/zod";
 import { showGlobalToast } from "@/app/providers";
 import type {
@@ -76,7 +77,10 @@ function LogisticsContent() {
         life: 2500,
       });
     },
-    onError: (err) => showApiErrorToast(err),
+    onError: (err) => {
+      const apiErr = showApiErrorToast(err);
+      setErrors(mapValidationErrors(apiErr));
+    },
   });
 
   const deleteMutation = useMutation({
@@ -90,7 +94,10 @@ function LogisticsContent() {
         life: 2500,
       });
     },
-    onError: (err) => showApiErrorToast(err),
+    onError: (err) => {
+      const apiErr = showApiErrorToast(err);
+      setErrors(mapValidationErrors(apiErr));
+    },
   });
 
   const handleSave = () => {
@@ -273,6 +280,7 @@ function LogisticsContent() {
         saving={saveMutation.isPending}
       >
         <div className="space-y-4">
+          <FormErrorSummary errors={errors} />
           <FormField
             label="Firma Adı"
             htmlFor="lg-comp"

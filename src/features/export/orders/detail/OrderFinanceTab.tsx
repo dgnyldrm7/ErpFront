@@ -12,6 +12,7 @@ import { InputNumber } from "primereact/inputnumber";
 import { InputText } from "primereact/inputtext";
 import { Tag } from "primereact/tag";
 import { DetailDrawer } from "@/components/shared/DetailDrawer";
+import { FormErrorSummary } from "@/components/shared/FormErrorSummary";
 import { FormField } from "@/components/shared/FormField";
 import {
   createOrderExpense,
@@ -28,7 +29,7 @@ import {
   PAYMENT_METHOD_LABELS,
   PAYMENT_METHOD_OPTIONS,
 } from "@/lib/constants";
-import { showApiErrorToast } from "@/lib/errors";
+import { mapValidationErrors, showApiErrorToast } from "@/lib/errors";
 import {
   formatCurrency,
   formatDate,
@@ -124,7 +125,10 @@ export function OrderFinanceTab({
         life: 2500,
       });
     },
-    onError: (err) => showApiErrorToast(err),
+    onError: (err) => {
+      const apiErr = showApiErrorToast(err);
+      setErrors(mapValidationErrors(apiErr));
+    },
   });
 
   const deleteExpenseMutation = useMutation({
@@ -167,7 +171,10 @@ export function OrderFinanceTab({
         life: 2500,
       });
     },
-    onError: (err) => showApiErrorToast(err),
+    onError: (err) => {
+      const apiErr = showApiErrorToast(err);
+      setErrors(mapValidationErrors(apiErr));
+    },
   });
 
   const deletePaymentMutation = useMutation({
@@ -492,6 +499,7 @@ export function OrderFinanceTab({
         saving={addExpenseMutation.isPending}
       >
         <div className="space-y-4">
+          <FormErrorSummary errors={errors} />
           <FormField label="Masraf Tipi" htmlFor="ex-type" required>
             <Dropdown
               inputId="ex-type"
@@ -589,6 +597,7 @@ export function OrderFinanceTab({
         saving={addPaymentMutation.isPending}
       >
         <div className="space-y-4">
+          <FormErrorSummary errors={errors} />
           <div className="grid grid-cols-2 gap-4">
             <FormField
               label="Tutar"

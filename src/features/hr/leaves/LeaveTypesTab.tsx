@@ -12,6 +12,7 @@ import { showGlobalToast } from "@/app/providers";
 import { DetailDrawer } from "@/components/shared/DetailDrawer";
 import { ErpDataTable } from "@/components/shared/ErpDataTable";
 import type { ErpColumnDef } from "@/components/shared/ErpDataTable";
+import { FormErrorSummary } from "@/components/shared/FormErrorSummary";
 import { FormField } from "@/components/shared/FormField";
 import { QueryErrorState } from "@/components/shared/QueryErrorState";
 import { StatusTag } from "@/components/shared/StatusTag";
@@ -19,8 +20,10 @@ import {
   createHrLeaveType,
   getHrLeaveTypes,
 } from "@/features/hr/leaves/api";
-import { showApiErrorToast } from "@/lib/errors";
+import { mapValidationErrors, showApiErrorToast } from "@/lib/errors";
 import { LEAVE_RENEWAL_LABELS, LEAVE_RENEWAL_OPTIONS } from "@/lib/hrConstants";
+import { hrLeaveTypeSchema } from "@/lib/hrZod";
+import { clearFieldError, validateFieldWithZod, validateWithZod } from "@/lib/zod";
 import type { HrLeaveTypeDto, LeaveRenewalPolicy } from "@/types/hr";
 
 export function LeaveTypesTab({ canManage }: { canManage: boolean }) {
@@ -39,6 +42,19 @@ export function LeaveTypesTab({ canManage }: { canManage: boolean }) {
     maxCarryOverDays: 0,
     isActive: true,
   });
+  const [errors, setErrors] = useState<Record<string, string>>({});
+
+  const updateField = <K extends keyof typeof form>(key: K, value: (typeof form)[K]) => {
+    const next = { ...form, [key]: value };
+    setForm(next);
+    if (errors[key] || errors._form) {
+      const msg = validateFieldWithZod(hrLeaveTypeSchema, next, key);
+      setErrors((prev) => {
+        const cleaned = clearFieldError(prev, key);
+        return msg ? { ...cleaned, [key]: msg } : cleaned;
+      });
+    }
+  };
 
   const typesQuery = useQuery({
     queryKey: ["hr", "leaves", "types"],
@@ -63,7 +79,10 @@ export function LeaveTypesTab({ canManage }: { canManage: boolean }) {
         life: 2500,
       });
     },
-    onError: (err) => showApiErrorToast(err),
+    onError: (err) => {
+      const apiErr = showApiErrorToast(err);
+      setErrors(mapValidationErrors(apiErr));
+    },
   });
 
   const columns: ErpColumnDef<HrLeaveTypeDto>[] = [
@@ -125,7 +144,10 @@ export function LeaveTypesTab({ canManage }: { canManage: boolean }) {
               label="Yeni İzin Türü"
               icon="pi pi-plus"
               size="small"
-              onClick={() => setCreateOpen(true)}
+              onClick={() => {
+                setErrors({});
+                setCreateOpen(true);
+              }}
             />
           ) : null
         }
@@ -137,30 +159,33 @@ export function LeaveTypesTab({ canManage }: { canManage: boolean }) {
         title="Yeni İzin Türü"
         saving={createMutation.isPending}
         onSave={() => {
-          if (!form.code.trim() || !form.name.trim()) {
-            showGlobalToast({
-              severity: "warn",
-              summary: "Eksik Bilgi",
-              detail: "Kod ve ad alanları zorunludur.",
-              life: 2500,
-            });
+          const check = validateWithZod(hrLeaveTypeSchema, form);
+          if (!check.success) {
+            setErrors(check.fieldErrors);
             return;
           }
+          setErrors({});
           createMutation.mutate();
         }}
       >
+        <FormErrorSummary errors={errors} />
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-          <FormField label="Kod" required>
+          <FormField
+            label="Kod"
+            required
+            error={errors.code}
+            hint="En fazla 40 karakter (örn: ANNUAL, REMOTE_DAY)."
+          >
             <InputText
               value={form.code}
-              onChange={(e) => setForm((p) => ({ ...p, code: e.target.value }))}
+              onChange={(e) => updateField("code", e.target.value)}
               className="w-full uppercase"
             />
           </FormField>
-          <FormField label="Ad" required>
+          <FormField label="Ad" required error={errors.name}>
             <InputText
               value={form.name}
-              onChange={(e) => setForm((p) => ({ ...p, name: e.target.value }))}
+              onChange={(e) => updateField("name", e.target.value)}
               className="w-full"
             />
           </FormField>
@@ -174,11 +199,11 @@ export function LeaveTypesTab({ canManage }: { canManage: boolean }) {
               className="w-full"
             />
           </FormField>
-          <FormField label="Yıllık Limit (Gün)">
+          <FormField label="Yıllık Limit (Gün)" error={errors.annualLimitDays}>
             <InputNumber
               value={form.annualLimitDays}
               onValueChange={(e) =>
-                setForm((p) => ({ ...p, annualLimitDays: e.value ?? null }))
+                updateField("annualLimitDays", e.value ?? null)
               }
               className="w-full"
             />
@@ -192,12 +217,10 @@ export function LeaveTypesTab({ canManage }: { canManage: boolean }) {
               className="w-full"
             />
           </FormField>
-          <FormField label="Maks. Devir Günü">
+          <FormField label="Maks. Devir Günü" error={errors.maxCarryOverDays}>
             <InputNumber
               value={form.maxCarryOverDays}
-              onValueChange={(e) =>
-                setForm((p) => ({ ...p, maxCarryOverDays: e.value ?? 0 }))
-              }
+              onValueChange={(e) => updateField("maxCarryOverDays", e.value ?? 0)}
               className="w-full"
             />
           </FormField>

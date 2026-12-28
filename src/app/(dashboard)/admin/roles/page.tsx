@@ -21,7 +21,7 @@ import {
 } from "@/features/admin/api";
 import { useAuth } from "@/features/auth/AuthContext";
 import { PERMISSIONS } from "@/lib/constants";
-import { showApiErrorToast } from "@/lib/errors";
+import { mapValidationErrors, showApiErrorToast } from "@/lib/errors";
 import { createRoleSchema, validateWithZod } from "@/lib/zod";
 import { showGlobalToast } from "@/app/providers";
 import type { PermissionDefinitionDto, RoleDto } from "@/types/api";
@@ -83,7 +83,11 @@ function RolesContent() {
         life: 2500,
       });
     },
-    onError: (err) => showApiErrorToast(err),
+    onError: (err) => {
+      const apiErr = showApiErrorToast(err);
+      const mapped = mapValidationErrors(apiErr);
+      setRoleError(mapped.name ?? mapped._form ?? apiErr.detail);
+    },
   });
 
   const savePermsMutation = useMutation({
@@ -381,7 +385,10 @@ function RolesContent() {
             <InputText
               id="nr-name"
               value={newRoleName}
-              onChange={(e) => setNewRoleName(e.target.value)}
+              onChange={(e) => {
+                setNewRoleName(e.target.value);
+                if (roleError) setRoleError("");
+              }}
               placeholder="Örn: WarehouseLead"
               className="w-full"
             />

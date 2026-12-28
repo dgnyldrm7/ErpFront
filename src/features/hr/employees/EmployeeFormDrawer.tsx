@@ -9,6 +9,7 @@ import { InputText } from "primereact/inputtext";
 import { InputTextarea } from "primereact/inputtextarea";
 import { showGlobalToast } from "@/app/providers";
 import { DetailDrawer } from "@/components/shared/DetailDrawer";
+import { FormErrorSummary } from "@/components/shared/FormErrorSummary";
 import { FormField } from "@/components/shared/FormField";
 import {
   createHrEmployee,
@@ -27,7 +28,7 @@ import {
   normalizeTrIban,
 } from "@/lib/hrConstants";
 import { hrEmployeeSchema } from "@/lib/hrZod";
-import { validateWithZod } from "@/lib/zod";
+import { clearFieldError, validateFieldWithZod, validateWithZod } from "@/lib/zod";
 import type {
   EmployeeStatus,
   Gender,
@@ -75,6 +76,26 @@ export function EmployeeFormDrawer({
     notes: editing?.notes ?? "",
   }));
   const [errors, setErrors] = useState<Record<string, string>>({});
+
+  const updateField = <K extends keyof typeof form>(key: K, value: (typeof form)[K]) => {
+    const next = { ...form, [key]: value };
+    setForm(next);
+    if (errors[key] || errors._form) {
+      const msg = validateFieldWithZod(hrEmployeeSchema, next, key);
+      setErrors((prev) => {
+        const cleaned = clearFieldError(prev, key);
+        return msg ? { ...cleaned, [key]: msg } : cleaned;
+      });
+    }
+  };
+
+  const blurValidate = (key: keyof typeof form) => {
+    const msg = validateFieldWithZod(hrEmployeeSchema, form, key);
+    setErrors((prev) => {
+      const cleaned = clearFieldError(prev, key);
+      return msg ? { ...cleaned, [key]: msg } : cleaned;
+    });
+  };
 
   const branchesQuery = useQuery({
     queryKey: ["hr", "branches", { includeInactive: false }],
@@ -163,14 +184,14 @@ export function EmployeeFormDrawer({
         saveMutation.mutate();
       }}
     >
+      <FormErrorSummary errors={errors} />
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <FormField label="Sicil No" required error={errors.employeeNumber}>
           <InputText
             value={form.employeeNumber}
             disabled={Boolean(editing)}
-            onChange={(e) =>
-              setForm((p) => ({ ...p, employeeNumber: e.target.value }))
-            }
+            onChange={(e) => updateField("employeeNumber", e.target.value)}
+            onBlur={() => blurValidate("employeeNumber")}
             placeholder="PER-100"
             className="w-full"
           />
@@ -186,18 +207,14 @@ export function EmployeeFormDrawer({
         <FormField label="Ad" required error={errors.firstName}>
           <InputText
             value={form.firstName}
-            onChange={(e) =>
-              setForm((p) => ({ ...p, firstName: e.target.value }))
-            }
+            onChange={(e) => updateField("firstName", e.target.value)}
             className="w-full"
           />
         </FormField>
         <FormField label="Soyad" required error={errors.lastName}>
           <InputText
             value={form.lastName}
-            onChange={(e) =>
-              setForm((p) => ({ ...p, lastName: e.target.value }))
-            }
+            onChange={(e) => updateField("lastName", e.target.value)}
             className="w-full"
           />
         </FormField>
@@ -208,14 +225,15 @@ export function EmployeeFormDrawer({
               label: `${b.code} — ${b.name}`,
               value: b.id,
             }))}
-            onChange={(e) =>
+            onChange={(e) => {
               setForm((p) => ({
                 ...p,
                 branchId: e.value ?? "",
                 departmentId: "",
                 positionId: "",
-              }))
-            }
+              }));
+              setErrors((p) => clearFieldError(p, "branchId"));
+            }}
             placeholder="Şube seçin"
             className="w-full"
           />
@@ -227,13 +245,14 @@ export function EmployeeFormDrawer({
               label: `${d.code} — ${d.name}`,
               value: d.id,
             }))}
-            onChange={(e) =>
+            onChange={(e) => {
               setForm((p) => ({
                 ...p,
                 departmentId: e.value ?? "",
                 positionId: "",
-              }))
-            }
+              }));
+              setErrors((p) => clearFieldError(p, "departmentId"));
+            }}
             placeholder="Departman seçin"
             className="w-full"
           />
@@ -250,9 +269,7 @@ export function EmployeeFormDrawer({
               label: `${pos.code} — ${pos.title}`,
               value: pos.id,
             }))}
-            onChange={(e) =>
-              setForm((p) => ({ ...p, positionId: e.value ?? "" }))
-            }
+            onChange={(e) => updateField("positionId", e.value ?? "")}
             placeholder="Pozisyon seçin"
             className="w-full"
           />
@@ -261,24 +278,18 @@ export function EmployeeFormDrawer({
           <Calendar
             value={fromApiDate(form.hireDate)}
             onChange={(e) =>
-              setForm((p) => ({
-                ...p,
-                hireDate: toApiDate(e.value as Date | null) ?? "",
-              }))
+              updateField("hireDate", toApiDate(e.value as Date | null) ?? "")
             }
             dateFormat="dd.mm.yy"
             showIcon
             className="w-full"
           />
         </FormField>
-        <FormField label="Deneme Süresi Bitiş">
+        <FormField label="Deneme Süresi Bitiş" error={errors.probationEndDate}>
           <Calendar
             value={fromApiDate(form.probationEndDate)}
             onChange={(e) =>
-              setForm((p) => ({
-                ...p,
-                probationEndDate: toApiDate(e.value as Date | null),
-              }))
+              updateField("probationEndDate", toApiDate(e.value as Date | null))
             }
             dateFormat="dd.mm.yy"
             showIcon
@@ -286,27 +297,28 @@ export function EmployeeFormDrawer({
             className="w-full"
           />
         </FormField>
-        <FormField label="E-posta" error={errors.email}>
+        <FormField label="E-posta" error={errors.email} hint="Örn: ad.soyad@firma.com">
           <InputText
             value={form.email}
-            onChange={(e) => setForm((p) => ({ ...p, email: e.target.value }))}
+            onChange={(e) => updateField("email", e.target.value)}
+            onBlur={() => blurValidate("email")}
             className="w-full"
           />
         </FormField>
-        <FormField label="Telefon">
+        <FormField label="Telefon" error={errors.phone} hint="Örn: +905551112233">
           <InputText
             value={form.phone}
-            onChange={(e) => setForm((p) => ({ ...p, phone: e.target.value }))}
+            onChange={(e) => updateField("phone", e.target.value)}
+            onBlur={() => blurValidate("phone")}
             className="w-full"
           />
         </FormField>
-        <FormField label="TC Kimlik No">
+        <FormField label="TC Kimlik No" error={errors.nationalIdNumber} hint="11 haneli rakam.">
           <InputText
             value={form.nationalIdNumber}
             maxLength={11}
-            onChange={(e) =>
-              setForm((p) => ({ ...p, nationalIdNumber: e.target.value }))
-            }
+            onChange={(e) => updateField("nationalIdNumber", e.target.value)}
+            onBlur={() => blurValidate("nationalIdNumber")}
             className="w-full"
           />
         </FormField>
@@ -333,13 +345,12 @@ export function EmployeeFormDrawer({
             className="w-full"
           />
         </FormField>
-        <FormField label="Ülke Kodu" required error={errors.countryCode}>
+        <FormField label="Ülke Kodu" required error={errors.countryCode} hint="2 harfli ISO kodu (örn: TR).">
           <InputText
             value={form.countryCode}
             maxLength={2}
-            onChange={(e) =>
-              setForm((p) => ({ ...p, countryCode: e.target.value }))
-            }
+            onChange={(e) => updateField("countryCode", e.target.value)}
+            onBlur={() => blurValidate("countryCode")}
             className="w-full uppercase"
           />
         </FormField>
@@ -359,7 +370,8 @@ export function EmployeeFormDrawer({
         >
           <InputText
             value={form.iban}
-            onChange={(e) => setForm((p) => ({ ...p, iban: e.target.value }))}
+            onChange={(e) => updateField("iban", e.target.value)}
+            onBlur={() => blurValidate("iban")}
             placeholder="TR120006200000012345678901"
             className="w-full font-mono text-xs"
           />
@@ -379,9 +391,7 @@ export function EmployeeFormDrawer({
         >
           <InputNumber
             value={form.disabilityDegree}
-            onValueChange={(e) =>
-              setForm((p) => ({ ...p, disabilityDegree: e.value ?? 0 }))
-            }
+            onValueChange={(e) => updateField("disabilityDegree", e.value ?? 0)}
             min={0}
             max={3}
             showButtons
@@ -397,12 +407,11 @@ export function EmployeeFormDrawer({
             className="w-full"
           />
         </FormField>
-        <FormField label="Acil Durum Telefonu">
+        <FormField label="Acil Durum Telefonu" error={errors.emergencyContactPhone}>
           <InputText
             value={form.emergencyContactPhone}
-            onChange={(e) =>
-              setForm((p) => ({ ...p, emergencyContactPhone: e.target.value }))
-            }
+            onChange={(e) => updateField("emergencyContactPhone", e.target.value)}
+            onBlur={() => blurValidate("emergencyContactPhone")}
             className="w-full"
           />
         </FormField>

@@ -11,8 +11,8 @@ import { Button } from "primereact/button";
 import { useAuth } from "@/features/auth/AuthContext";
 import { BRAND_LOGO_URL, BRAND_NAME } from "@/lib/constants";
 import { getDiscoveryUrl } from "@/lib/endpoints";
-import { extractApiError } from "@/lib/errors";
-import { loginSchema, validateWithZod } from "@/lib/zod";
+import { extractApiError, mapValidationErrors } from "@/lib/errors";
+import { clearFieldError, loginSchema, validateFieldWithZod, validateWithZod } from "@/lib/zod";
 
 interface FeatureItem {
   icon: string;
@@ -85,6 +85,9 @@ export default function LoginPage() {
       const apiErr = extractApiError(error);
       setIsConnectionError(apiErr.status === 0 || apiErr.status >= 502);
       setFormError(apiErr.detail);
+      if (apiErr.errors && Object.keys(apiErr.errors).length > 0) {
+        setFieldErrors(mapValidationErrors(apiErr));
+      }
     } finally {
       setSubmitting(false);
     }
@@ -274,11 +277,28 @@ export default function LoginPage() {
                   type="text"
                   value={userNameOrEmail}
                   onChange={(event) => {
-                    setUserNameOrEmail(event.target.value);
+                    const nextVal = event.target.value;
+                    setUserNameOrEmail(nextVal);
                     if (formError) setFormError(null);
                     if (fieldErrors.userNameOrEmail) {
-                      setFieldErrors((p) => ({ ...p, userNameOrEmail: "" }));
+                      const msg = validateFieldWithZod(
+                        loginSchema,
+                        { userNameOrEmail: nextVal, password },
+                        "userNameOrEmail",
+                      );
+                      setFieldErrors((p) => {
+                        const c = clearFieldError(p, "userNameOrEmail");
+                        return msg ? { ...c, userNameOrEmail: msg } : c;
+                      });
                     }
+                  }}
+                  onBlur={() => {
+                    const msg = validateFieldWithZod(
+                      loginSchema,
+                      { userNameOrEmail, password },
+                      "userNameOrEmail",
+                    );
+                    if (msg) setFieldErrors((p) => ({ ...p, userNameOrEmail: msg }));
                   }}
                   placeholder="admin veya ad.soyad@firma.com"
                   autoComplete="username"
@@ -286,8 +306,12 @@ export default function LoginPage() {
                 />
               </div>
               {fieldErrors.userNameOrEmail ? (
-                <small className="text-[11px] font-medium text-red-600">
-                  {fieldErrors.userNameOrEmail}
+                <small
+                  role="alert"
+                  className="flex items-start gap-1 text-[11px] font-medium text-red-600"
+                >
+                  <i className="pi pi-exclamation-circle mt-0.5 shrink-0 text-[10px]" />
+                  <span>{fieldErrors.userNameOrEmail}</span>
                 </small>
               ) : null}
             </div>
@@ -303,11 +327,28 @@ export default function LoginPage() {
                 inputId="login-password"
                 value={password}
                 onChange={(event) => {
-                  setPassword(event.target.value);
+                  const nextVal = event.target.value;
+                  setPassword(nextVal);
                   if (formError) setFormError(null);
                   if (fieldErrors.password) {
-                    setFieldErrors((p) => ({ ...p, password: "" }));
+                    const msg = validateFieldWithZod(
+                      loginSchema,
+                      { userNameOrEmail, password: nextVal },
+                      "password",
+                    );
+                    setFieldErrors((p) => {
+                      const c = clearFieldError(p, "password");
+                      return msg ? { ...c, password: msg } : c;
+                    });
                   }
+                }}
+                onBlur={() => {
+                  const msg = validateFieldWithZod(
+                    loginSchema,
+                    { userNameOrEmail, password },
+                    "password",
+                  );
+                  if (msg) setFieldErrors((p) => ({ ...p, password: msg }));
                 }}
                 placeholder="Şifrenizi girin"
                 toggleMask
@@ -317,8 +358,12 @@ export default function LoginPage() {
                 inputClassName={`w-full ${fieldErrors.password ? "p-invalid" : ""}`}
               />
               {fieldErrors.password ? (
-                <small className="text-[11px] font-medium text-red-600">
-                  {fieldErrors.password}
+                <small
+                  role="alert"
+                  className="flex items-start gap-1 text-[11px] font-medium text-red-600"
+                >
+                  <i className="pi pi-exclamation-circle mt-0.5 shrink-0 text-[10px]" />
+                  <span>{fieldErrors.password}</span>
                 </small>
               ) : null}
             </div>

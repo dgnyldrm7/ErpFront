@@ -11,6 +11,7 @@ import { showGlobalToast } from "@/app/providers";
 import { DetailDrawer } from "@/components/shared/DetailDrawer";
 import { ErpDataTable } from "@/components/shared/ErpDataTable";
 import type { ErpColumnDef } from "@/components/shared/ErpDataTable";
+import { FormErrorSummary } from "@/components/shared/FormErrorSummary";
 import { FormField } from "@/components/shared/FormField";
 import { QueryErrorState } from "@/components/shared/QueryErrorState";
 import { StatusTag } from "@/components/shared/StatusTag";
@@ -18,8 +19,10 @@ import {
   createHrPerformanceCycle,
   getHrPerformanceCycles,
 } from "@/features/hr/engagement/api";
-import { showApiErrorToast } from "@/lib/errors";
+import { mapValidationErrors, showApiErrorToast } from "@/lib/errors";
 import { formatDate, fromApiDate, toApiDate } from "@/lib/formatters";
+import { hrPerformanceCycleSchema } from "@/lib/hrZod";
+import { clearFieldError, validateFieldWithZod, validateWithZod } from "@/lib/zod";
 import type { HrPerformanceCycleDto } from "@/types/hr";
 
 export function PerformanceCyclesTab({ canManage }: { canManage: boolean }) {
@@ -33,6 +36,19 @@ export function PerformanceCyclesTab({ canManage }: { canManage: boolean }) {
     endDate: "2026-06-30",
     isActive: true,
   });
+  const [errors, setErrors] = useState<Record<string, string>>({});
+
+  const updateField = <K extends keyof typeof form>(key: K, value: (typeof form)[K]) => {
+    const next = { ...form, [key]: value };
+    setForm(next);
+    if (errors[key] || errors.endDate || errors._form) {
+      const msg = validateFieldWithZod(hrPerformanceCycleSchema, next, key);
+      setErrors((prev) => {
+        const cleaned = clearFieldError(prev, key);
+        return msg ? { ...cleaned, [key]: msg } : cleaned;
+      });
+    }
+  };
 
   const cyclesQuery = useQuery({
     queryKey: ["hr", "engagement", "cycles"],
@@ -58,7 +74,10 @@ export function PerformanceCyclesTab({ canManage }: { canManage: boolean }) {
         life: 2500,
       });
     },
-    onError: (err) => showApiErrorToast(err),
+    onError: (err) => {
+      const apiErr = showApiErrorToast(err);
+      setErrors(mapValidationErrors(apiErr));
+    },
   });
 
   const columns: ErpColumnDef<HrPerformanceCycleDto>[] = [
@@ -108,7 +127,10 @@ export function PerformanceCyclesTab({ canManage }: { canManage: boolean }) {
               label="Yeni Dönem"
               icon="pi pi-plus"
               size="small"
-              onClick={() => setCreateOpen(true)}
+              onClick={() => {
+                setErrors({});
+                setCreateOpen(true);
+              }}
             />
           ) : null
         }
@@ -120,66 +142,56 @@ export function PerformanceCyclesTab({ canManage }: { canManage: boolean }) {
         title="Yeni Performans Dönemi"
         saving={createMutation.isPending}
         onSave={() => {
-          if (!form.code.trim() || !form.name.trim()) {
-            showGlobalToast({
-              severity: "warn",
-              summary: "Eksik Bilgi",
-              detail: "Kod ve dönem adı zorunludur.",
-              life: 2500,
-            });
+          const check = validateWithZod(hrPerformanceCycleSchema, form);
+          if (!check.success) {
+            setErrors(check.fieldErrors);
             return;
           }
+          setErrors({});
           createMutation.mutate();
         }}
       >
+        <FormErrorSummary errors={errors} />
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-          <FormField label="Kod" required>
+          <FormField label="Kod" required error={errors.code} hint="En fazla 40 karakter (örn: PERF-2026-H1).">
             <InputText
               value={form.code}
               placeholder="PERF-2026-H1"
-              onChange={(e) => setForm((p) => ({ ...p, code: e.target.value }))}
+              onChange={(e) => updateField("code", e.target.value)}
               className="w-full uppercase"
             />
           </FormField>
-          <FormField label="Yıl">
+          <FormField label="Yıl" required error={errors.year}>
             <InputNumber
               value={form.year}
-              onValueChange={(e) =>
-                setForm((p) => ({ ...p, year: e.value ?? 2026 }))
-              }
+              onValueChange={(e) => updateField("year", e.value ?? 0)}
               useGrouping={false}
               className="w-full"
             />
           </FormField>
-          <FormField label="Dönem Adı" required className="sm:col-span-2">
+          <FormField label="Dönem Adı" required error={errors.name} className="sm:col-span-2">
             <InputText
               value={form.name}
-              onChange={(e) => setForm((p) => ({ ...p, name: e.target.value }))}
+              onChange={(e) => updateField("name", e.target.value)}
               className="w-full"
             />
           </FormField>
-          <FormField label="Başlangıç">
+          <FormField label="Başlangıç" required error={errors.startDate}>
             <Calendar
               value={fromApiDate(form.startDate)}
               onChange={(e) =>
-                setForm((p) => ({
-                  ...p,
-                  startDate: toApiDate(e.value as Date | null) ?? "",
-                }))
+                updateField("startDate", toApiDate(e.value as Date | null) ?? "")
               }
               dateFormat="dd.mm.yy"
               showIcon
               className="w-full"
             />
           </FormField>
-          <FormField label="Bitiş">
+          <FormField label="Bitiş" required error={errors.endDate}>
             <Calendar
               value={fromApiDate(form.endDate)}
               onChange={(e) =>
-                setForm((p) => ({
-                  ...p,
-                  endDate: toApiDate(e.value as Date | null) ?? "",
-                }))
+                updateField("endDate", toApiDate(e.value as Date | null) ?? "")
               }
               dateFormat="dd.mm.yy"
               showIcon

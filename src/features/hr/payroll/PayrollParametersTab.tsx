@@ -9,14 +9,17 @@ import { InputText } from "primereact/inputtext";
 import { Tag } from "primereact/tag";
 import { showGlobalToast } from "@/app/providers";
 import { DetailDrawer } from "@/components/shared/DetailDrawer";
+import { FormErrorSummary } from "@/components/shared/FormErrorSummary";
 import { FormField } from "@/components/shared/FormField";
 import { QueryErrorState } from "@/components/shared/QueryErrorState";
 import {
   createHrPayrollParameterSet,
   getHrPayrollParameters,
 } from "@/features/hr/payroll/api";
-import { showApiErrorToast } from "@/lib/errors";
+import { mapValidationErrors, showApiErrorToast } from "@/lib/errors";
 import { formatCurrency, formatPercent } from "@/lib/formatters";
+import { hrPayrollParameterSetSchema } from "@/lib/hrZod";
+import { clearFieldError, validateFieldWithZod, validateWithZod } from "@/lib/zod";
 import type { HrPayrollTaxBracketDto } from "@/types/hr";
 
 const DEFAULT_BRACKETS: HrPayrollTaxBracketDto[] = [
@@ -58,6 +61,19 @@ export function PayrollParametersTab({
   });
   const [brackets, setBrackets] =
     useState<HrPayrollTaxBracketDto[]>(DEFAULT_BRACKETS);
+  const [errors, setErrors] = useState<Record<string, string>>({});
+
+  const updateField = <K extends keyof typeof form>(key: K, value: (typeof form)[K]) => {
+    const next = { ...form, [key]: value };
+    setForm(next);
+    if (errors[key] || errors._form) {
+      const msg = validateFieldWithZod(hrPayrollParameterSetSchema, next, key);
+      setErrors((prev) => {
+        const cleaned = clearFieldError(prev, key);
+        return msg ? { ...cleaned, [key]: msg } : cleaned;
+      });
+    }
+  };
 
   const paramsQuery = useQuery({
     queryKey: ["hr", "payroll", "parameters"],
@@ -84,7 +100,10 @@ export function PayrollParametersTab({
         life: 2500,
       });
     },
-    onError: (err) => showApiErrorToast(err),
+    onError: (err) => {
+      const apiErr = showApiErrorToast(err);
+      setErrors(mapValidationErrors(apiErr));
+    },
   });
 
   if (paramsQuery.isError) {
@@ -193,88 +212,72 @@ export function PayrollParametersTab({
         widthClassName="w-full sm:w-[760px]"
         saving={createMutation.isPending}
         onSave={() => {
-          if (!form.name.trim()) {
-            showGlobalToast({
-              severity: "warn",
-              summary: "Eksik Bilgi",
-              detail: "Parametre seti adı zorunludur.",
-              life: 2500,
-            });
+          const check = validateWithZod(hrPayrollParameterSetSchema, form);
+          if (!check.success) {
+            setErrors(check.fieldErrors);
             return;
           }
+          setErrors({});
           createMutation.mutate();
         }}
       >
         <div className="space-y-4">
+          <FormErrorSummary errors={errors} />
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-            <FormField label="Ülke">
+            <FormField label="Ülke" required error={errors.countryCode} hint="2 harfli ISO kodu.">
               <InputText
                 value={form.countryCode}
                 maxLength={2}
-                onChange={(e) =>
-                  setForm((p) => ({ ...p, countryCode: e.target.value }))
-                }
+                onChange={(e) => updateField("countryCode", e.target.value)}
                 className="w-full uppercase"
               />
             </FormField>
-            <FormField label="Yıl">
+            <FormField label="Yıl" required error={errors.year}>
               <InputNumber
                 value={form.year}
-                onValueChange={(e) =>
-                  setForm((p) => ({ ...p, year: e.value ?? 2026 }))
-                }
+                onValueChange={(e) => updateField("year", e.value ?? 0)}
                 useGrouping={false}
                 className="w-full"
               />
             </FormField>
-            <FormField label="Para Birimi">
+            <FormField label="Para Birimi" required error={errors.currency} hint="3 harfli kod (örn: TRY).">
               <InputText
                 value={form.currency}
-                onChange={(e) =>
-                  setForm((p) => ({ ...p, currency: e.target.value }))
-                }
+                maxLength={3}
+                onChange={(e) => updateField("currency", e.target.value)}
                 className="w-full uppercase"
               />
             </FormField>
-            <FormField label="Set Adı" required className="sm:col-span-3">
+            <FormField label="Set Adı" required error={errors.name} className="sm:col-span-3">
               <InputText
                 value={form.name}
                 placeholder="Türkiye 2026 Revize Parametreler"
-                onChange={(e) =>
-                  setForm((p) => ({ ...p, name: e.target.value }))
-                }
+                onChange={(e) => updateField("name", e.target.value)}
                 className="w-full"
               />
             </FormField>
-            <FormField label="Asgari Ücret (Brüt)">
+            <FormField label="Asgari Ücret (Brüt)" required error={errors.monthlyMinimumWageGross}>
               <InputNumber
                 value={form.monthlyMinimumWageGross}
                 onValueChange={(e) =>
-                  setForm((p) => ({
-                    ...p,
-                    monthlyMinimumWageGross: e.value ?? 0,
-                  }))
+                  updateField("monthlyMinimumWageGross", e.value ?? 0)
                 }
                 minFractionDigits={2}
                 className="w-full"
               />
             </FormField>
-            <FormField label="SGK Taban">
+            <FormField label="SGK Taban" error={errors.sgkMonthlyFloor}>
               <InputNumber
                 value={form.sgkMonthlyFloor}
-                onValueChange={(e) =>
-                  setForm((p) => ({ ...p, sgkMonthlyFloor: e.value ?? 0 }))
-                }
+                onValueChange={(e) => updateField("sgkMonthlyFloor", e.value ?? 0)}
                 minFractionDigits={2}
                 className="w-full"
               />
             </FormField>
-            <FormField label="SGK Tavan">
+            <FormField label="SGK Tavan" required error={errors.sgkMonthlyCeiling}>
               <InputNumber
                 value={form.sgkMonthlyCeiling}
-                onValueChange={(e) =>
-                  setForm((p) => ({ ...p, sgkMonthlyCeiling: e.value ?? 0 }))
-                }
+                onValueChange={(e) => updateField("sgkMonthlyCeiling", e.value ?? 0)}
                 minFractionDigits={2}
                 className="w-full"
               />

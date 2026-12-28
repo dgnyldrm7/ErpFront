@@ -22,6 +22,7 @@ import { PermissionGate } from "@/components/auth/PermissionGate";
 import { DetailDrawer } from "@/components/shared/DetailDrawer";
 import { ErpDataTable } from "@/components/shared/ErpDataTable";
 import type { ErpColumnDef } from "@/components/shared/ErpDataTable";
+import { FormErrorSummary } from "@/components/shared/FormErrorSummary";
 import { FormField } from "@/components/shared/FormField";
 import { QueryErrorState } from "@/components/shared/QueryErrorState";
 import { useAuth } from "@/features/auth/AuthContext";
@@ -40,7 +41,7 @@ import {
   PERMISSIONS,
   STOCK_FORMAT_LABELS,
 } from "@/lib/constants";
-import { ApiError, showApiErrorToast } from "@/lib/errors";
+import { ApiError, mapValidationErrors, showApiErrorToast } from "@/lib/errors";
 import { formatCurrency, formatDateTime, formatNumber } from "@/lib/formatters";
 import { supplierStockItemSchema, validateWithZod } from "@/lib/zod";
 import { showGlobalToast } from "@/app/providers";
@@ -188,7 +189,10 @@ function SupplierStocksContent() {
         life: 2500,
       });
     },
-    onError: (err) => showApiErrorToast(err),
+    onError: (err) => {
+      const apiErr = showApiErrorToast(err);
+      setErrors(mapValidationErrors(apiErr));
+    },
   });
 
   const deleteItemMutation = useMutation({
@@ -829,6 +833,7 @@ function SupplierStocksContent() {
         saving={saveItemMutation.isPending}
       >
         <div className="space-y-4">
+          <FormErrorSummary errors={errors} />
           <FormField
             label="Tedarikçi Adı"
             htmlFor="st-sup"

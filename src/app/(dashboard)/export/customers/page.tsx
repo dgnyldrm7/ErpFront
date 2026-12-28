@@ -13,6 +13,7 @@ import { PermissionGate } from "@/components/auth/PermissionGate";
 import { DetailDrawer } from "@/components/shared/DetailDrawer";
 import { ErpDataTable } from "@/components/shared/ErpDataTable";
 import type { ErpColumnDef } from "@/components/shared/ErpDataTable";
+import { FormErrorSummary } from "@/components/shared/FormErrorSummary";
 import { FormField } from "@/components/shared/FormField";
 import { QueryErrorState } from "@/components/shared/QueryErrorState";
 import { useAuth } from "@/features/auth/AuthContext";
@@ -403,6 +404,7 @@ function CustomersContent() {
         widthClassName="w-full sm:w-[560px]"
       >
         <div className="space-y-4">
+          <FormErrorSummary errors={errors} />
           <FormField
             label="Firma Adı"
             htmlFor="cu-name"

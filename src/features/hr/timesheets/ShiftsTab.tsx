@@ -12,6 +12,7 @@ import { showGlobalToast } from "@/app/providers";
 import { DetailDrawer } from "@/components/shared/DetailDrawer";
 import { ErpDataTable } from "@/components/shared/ErpDataTable";
 import type { ErpColumnDef } from "@/components/shared/ErpDataTable";
+import { FormErrorSummary } from "@/components/shared/FormErrorSummary";
 import { FormField } from "@/components/shared/FormField";
 import { QueryErrorState } from "@/components/shared/QueryErrorState";
 import { getHrEmployees } from "@/features/hr/employees/api";
@@ -20,8 +21,10 @@ import {
   getHrDepartments,
 } from "@/features/hr/organization/api";
 import { createHrShift, getHrShifts } from "@/features/hr/timesheets/api";
-import { showApiErrorToast } from "@/lib/errors";
+import { mapValidationErrors, showApiErrorToast } from "@/lib/errors";
 import { formatDate, formatTime, fromApiDate, toApiDate, toApiTime } from "@/lib/formatters";
+import { hrShiftSchema } from "@/lib/hrZod";
+import { clearFieldError, validateFieldWithZod, validateWithZod } from "@/lib/zod";
 import type { HrShiftPlanDto } from "@/types/hr";
 
 export function ShiftsTab({ canManage }: { canManage: boolean }) {
@@ -43,6 +46,19 @@ export function ShiftsTab({ canManage }: { canManage: boolean }) {
     breakMinutes: 60,
     notes: "",
   });
+  const [errors, setErrors] = useState<Record<string, string>>({});
+
+  const updateField = <K extends keyof typeof form>(key: K, value: (typeof form)[K]) => {
+    const next = { ...form, [key]: value };
+    setForm(next);
+    if (errors[key] || errors._form) {
+      const msg = validateFieldWithZod(hrShiftSchema, next, key);
+      setErrors((prev) => {
+        const cleaned = clearFieldError(prev, key);
+        return msg ? { ...cleaned, [key]: msg } : cleaned;
+      });
+    }
+  };
 
   const branchesQuery = useQuery({
     queryKey: ["hr", "branches", { includeInactive: false }],
@@ -87,7 +103,10 @@ export function ShiftsTab({ canManage }: { canManage: boolean }) {
         life: 2500,
       });
     },
-    onError: (err) => showApiErrorToast(err),
+    onError: (err) => {
+      const apiErr = showApiErrorToast(err);
+      setErrors(mapValidationErrors(apiErr));
+    },
   });
 
   const empOptions = (employeesQuery.data?.items ?? []).map((e) => ({
@@ -186,7 +205,10 @@ export function ShiftsTab({ canManage }: { canManage: boolean }) {
               label="Vardiya Planla"
               icon="pi pi-plus"
               size="small"
-              onClick={() => setCreateOpen(true)}
+              onClick={() => {
+                setErrors({});
+                setCreateOpen(true);
+              }}
             />
           ) : null
         }
@@ -198,26 +220,22 @@ export function ShiftsTab({ canManage }: { canManage: boolean }) {
         title="Yeni Vardiya Planı"
         saving={createMutation.isPending}
         onSave={() => {
-          if (!form.employeeId || !form.shiftName.trim()) {
-            showGlobalToast({
-              severity: "warn",
-              summary: "Eksik Bilgi",
-              detail: "Personel ve vardiya adı zorunludur.",
-              life: 2500,
-            });
+          const check = validateWithZod(hrShiftSchema, form);
+          if (!check.success) {
+            setErrors(check.fieldErrors);
             return;
           }
+          setErrors({});
           createMutation.mutate();
         }}
       >
+        <FormErrorSummary errors={errors} />
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-          <FormField label="Personel" required className="sm:col-span-2">
+          <FormField label="Personel" required error={errors.employeeId} className="sm:col-span-2">
             <Dropdown
               value={form.employeeId}
               options={empOptions}
-              onChange={(e) =>
-                setForm((p) => ({ ...p, employeeId: e.value ?? "" }))
-              }
+              onChange={(e) => updateField("employeeId", e.value ?? "")}
               filter
               placeholder="Personel seçin"
               className="w-full"
@@ -251,55 +269,44 @@ export function ShiftsTab({ canManage }: { canManage: boolean }) {
               className="w-full"
             />
           </FormField>
-          <FormField label="Tarih" required>
+          <FormField label="Tarih" required error={errors.shiftDate}>
             <Calendar
               value={fromApiDate(form.shiftDate)}
               onChange={(e) =>
-                setForm((p) => ({
-                  ...p,
-                  shiftDate: toApiDate(e.value as Date | null) ?? "",
-                }))
+                updateField("shiftDate", toApiDate(e.value as Date | null) ?? "")
               }
               dateFormat="dd.mm.yy"
               showIcon
               className="w-full"
             />
           </FormField>
-          <FormField label="Vardiya Adı" required>
+          <FormField label="Vardiya Adı" required error={errors.shiftName}>
             <InputText
               value={form.shiftName}
-              onChange={(e) =>
-                setForm((p) => ({ ...p, shiftName: e.target.value }))
-              }
+              onChange={(e) => updateField("shiftName", e.target.value)}
               className="w-full"
             />
           </FormField>
-          <FormField label="Başlangıç Saati">
+          <FormField label="Başlangıç Saati" required error={errors.plannedStartTime}>
             <InputText
               type="time"
               value={form.plannedStartTime}
-              onChange={(e) =>
-                setForm((p) => ({ ...p, plannedStartTime: e.target.value }))
-              }
+              onChange={(e) => updateField("plannedStartTime", e.target.value)}
               className="w-full"
             />
           </FormField>
-          <FormField label="Bitiş Saati">
+          <FormField label="Bitiş Saati" required error={errors.plannedEndTime}>
             <InputText
               type="time"
               value={form.plannedEndTime}
-              onChange={(e) =>
-                setForm((p) => ({ ...p, plannedEndTime: e.target.value }))
-              }
+              onChange={(e) => updateField("plannedEndTime", e.target.value)}
               className="w-full"
             />
           </FormField>
-          <FormField label="Mola (dk)">
+          <FormField label="Mola (dk)" error={errors.breakMinutes}>
             <InputNumber
               value={form.breakMinutes}
-              onValueChange={(e) =>
-                setForm((p) => ({ ...p, breakMinutes: e.value ?? 60 }))
-              }
+              onValueChange={(e) => updateField("breakMinutes", e.value ?? 0)}
               className="w-full"
             />
           </FormField>
