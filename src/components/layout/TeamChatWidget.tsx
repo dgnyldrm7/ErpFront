@@ -559,8 +559,8 @@ export function TeamChatWidget() {
 
     if (lastRoomRef.current !== activeRoomKey) {
       lastRoomRef.current = activeRoomKey;
-      const timer = window.setTimeout(() => scrollToBottom("auto"), 0);
-      return () => window.clearTimeout(timer);
+      const frame = window.requestAnimationFrame(() => scrollToBottom("auto"));
+      return () => window.cancelAnimationFrame(frame);
     }
 
     if (
@@ -568,8 +568,8 @@ export function TeamChatWidget() {
       chat.activeBucket.items.length > 0 &&
       isAtBottomRef.current
     ) {
-      const timer = window.setTimeout(() => scrollToBottom("auto"), 0);
-      return () => window.clearTimeout(timer);
+      const frame = window.requestAnimationFrame(() => scrollToBottom("auto"));
+      return () => window.cancelAnimationFrame(frame);
     }
   }, [
     isConversationVisible,
@@ -578,6 +578,41 @@ export function TeamChatWidget() {
     chat.activeBucket.loaded,
     chat.activeBucket.items.length,
     scrollToBottom,
+  ]);
+
+  // İlk yüklemeden sonra içerik ekranı doldurmuyorsa eski mesajları kaydırma beklemeden getir
+  useEffect(() => {
+    if (
+      !isConversationVisible ||
+      isSearching ||
+      !chat.activeBucket.loaded ||
+      chat.activeBucket.loading ||
+      chat.activeBucket.loadingMore ||
+      !chat.activeBucket.hasNextPage
+    ) {
+      return;
+    }
+
+    const frame = window.requestAnimationFrame(() => {
+      const el = listRef.current;
+      if (!el) return;
+      if (el.scrollHeight <= el.clientHeight + 48) {
+        prevScrollHeightRef.current = el.scrollHeight;
+        void chat.loadOlderMessages(activeRoomKey);
+      }
+    });
+
+    return () => window.cancelAnimationFrame(frame);
+  }, [
+    isConversationVisible,
+    isSearching,
+    activeRoomKey,
+    chat,
+    chat.activeBucket.loaded,
+    chat.activeBucket.loading,
+    chat.activeBucket.loadingMore,
+    chat.activeBucket.hasNextPage,
+    chat.activeBucket.items.length,
   ]);
 
   // Yukarıdayken yeni mesaj gelirse "↓ Yeni mesaj" butonunu göster
@@ -680,6 +715,7 @@ export function TeamChatWidget() {
     }
 
     if (
+      el.scrollHeight > el.clientHeight + 16 &&
       el.scrollTop < 48 &&
       chat.activeBucket.hasNextPage &&
       !chat.activeBucket.loadingMore &&
@@ -1329,10 +1365,33 @@ export function TeamChatWidget() {
                 Eski mesajlar yükleniyor...
               </span>
             </div>
+          ) : !isSearching &&
+            !isConversationLoading &&
+            chat.activeBucket.hasNextPage ? (
+            <div className="mb-3 flex justify-center">
+              <button
+                type="button"
+                onClick={() => {
+                  const el = listRef.current;
+                  if (el) prevScrollHeightRef.current = el.scrollHeight;
+                  void chat.loadOlderMessages(activeRoomKey);
+                }}
+                className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-[#d1d7db] bg-white/95 px-3.5 py-1.5 text-xs font-semibold text-[#008069] shadow-xs transition-colors hover:bg-white"
+              >
+                <i className="pi pi-history text-xs" />
+                Eski mesajları yükle
+              </button>
+            </div>
           ) : null}
 
           {isConversationLoading ? (
             <div className="space-y-3 py-2" role="status" aria-busy="true">
+              <div className="flex justify-center pb-1">
+                <span className="inline-flex items-center gap-2 rounded-full bg-white/95 px-3.5 py-1.5 text-xs font-medium text-[#54656f] shadow-xs">
+                  <i className="pi pi-spin pi-spinner text-xs text-[#00a884]" />
+                  Mesajlar yükleniyor...
+                </span>
+              </div>
               <div className="flex items-start gap-2">
                 <Skeleton shape="circle" size="2rem" />
                 <Skeleton width="66%" height="3.2rem" borderRadius="14px" />

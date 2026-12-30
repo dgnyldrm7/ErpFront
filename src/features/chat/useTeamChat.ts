@@ -183,7 +183,9 @@ const EMPTY_BUCKET: RoomMessageBucket = {
   error: null,
 };
 
-const MESSAGE_PAGE_SIZE = 30;
+const MESSAGE_PAGE_SIZE = 50;
+const INITIAL_MIN_USER_MESSAGES = 15;
+const INITIAL_MAX_PAGES = 4;
 const TYPING_TTL_MS = 6_000;
 
 function sortRooms(rooms: ChatRoomDto[]): ChatRoomDto[] {
@@ -332,6 +334,13 @@ export function useTeamChat({
   const isAdminRef = useRef(isAdmin);
   const onFallbackRoomRef = useRef(onFallbackRoom);
   const notifTimersRef = useRef<Map<string, number>>(new Map());
+  const messagesByRoomRef = useRef(messagesByRoom);
+  const inFlightInitialRoomsRef = useRef<Set<string>>(new Set());
+  const inFlightOlderRoomsRef = useRef<Set<string>>(new Set());
+
+  useEffect(() => {
+    messagesByRoomRef.current = messagesByRoom;
+  }, [messagesByRoom]);
 
   useEffect(() => {
     isOpenRef.current = isOpen;
@@ -574,12 +583,17 @@ export function useTeamChat({
 
   const loadRoomPage = useCallback(
     async (roomKey: string, pageNumber: number, mode: "initial" | "older" | "sync") => {
+      if (mode === "initial") {
+        if (inFlightInitialRoomsRef.current.has(roomKey)) return;
+        inFlightInitialRoomsRef.current.add(roomKey);
+      } else if (mode === "older") {
+        if (inFlightOlderRoomsRef.current.has(roomKey)) return;
+        inFlightOlderRoomsRef.current.add(roomKey);
+      }
+
       setMessagesByRoom((prev) => {
         const bucket = prev[roomKey] ?? EMPTY_BUCKET;
         if (mode === "older" && (bucket.loadingMore || !bucket.hasNextPage)) {
-          return prev;
-        }
-        if (mode === "initial" && bucket.loading) {
           return prev;
         }
         return {
@@ -594,21 +608,68 @@ export function useTeamChat({
       });
 
       try {
+        if (mode === "initial") {
+          let currentPage = pageNumber;
+          let accumulated: ChatMessageDto[] = [];
+          let hasMore = false;
+
+          while (currentPage <= INITIAL_MAX_PAGES) {
+            const page = await getChatRoomMessages(roomKey, {
+              pageNumber: currentPage,
+              pageSize: MESSAGE_PAGE_SIZE,
+            });
+
+            accumulated = mergeMessages(accumulated, page.items);
+            hasMore = Boolean(
+              page.hasNextPage ?? page.totalPages > page.pageNumber,
+            );
+
+            const userMessageCount = accumulated.filter(
+              (m) => m.messageType === "User",
+            ).length;
+
+            if (
+              !hasMore ||
+              userMessageCount >= INITIAL_MIN_USER_MESSAGES ||
+              currentPage >= INITIAL_MAX_PAGES
+            ) {
+              break;
+            }
+            currentPage += 1;
+          }
+
+          setMessagesByRoom((prev) => {
+            const bucket = prev[roomKey] ?? EMPTY_BUCKET;
+            return {
+              ...prev,
+              [roomKey]: {
+                items: mergeMessages(bucket.items, accumulated),
+                pageNumber: currentPage,
+                hasNextPage: hasMore,
+                loaded: true,
+                loading: false,
+                loadingMore: false,
+                error: null,
+              },
+            };
+          });
+          return;
+        }
+
         const page = await getChatRoomMessages(roomKey, {
           pageNumber,
           pageSize: MESSAGE_PAGE_SIZE,
         });
+        const hasMore = Boolean(
+          page.hasNextPage ?? page.totalPages > page.pageNumber,
+        );
 
         setMessagesByRoom((prev) => {
           const bucket = prev[roomKey] ?? EMPTY_BUCKET;
-          const merged =
-            mode === "initial"
-              ? mergeMessages([], page.items)
-              : mergeMessages(bucket.items, page.items);
           return {
             ...prev,
             [roomKey]: {
-              items: merged,
+              items: mergeMessages(bucket.items, page.items),
               pageNumber:
                 mode === "sync"
                   ? Math.max(bucket.pageNumber, page.pageNumber)
@@ -616,7 +677,7 @@ export function useTeamChat({
               hasNextPage:
                 mode === "sync" && bucket.loaded
                   ? bucket.hasNextPage
-                  : page.hasNextPage,
+                  : hasMore,
               loaded: true,
               loading: false,
               loadingMore: false,
@@ -653,6 +714,12 @@ export function useTeamChat({
             life: 3500,
           });
           onFallbackRoomRef.current(CHAT_GENERAL_ROOM_KEY);
+        }
+      } finally {
+        if (mode === "initial") {
+          inFlightInitialRoomsRef.current.delete(roomKey);
+        } else if (mode === "older") {
+          inFlightOlderRoomsRef.current.delete(roomKey);
         }
       }
     },
@@ -1088,9 +1155,20 @@ export function useTeamChat({
     return () => window.clearInterval(interval);
   }, []);
 
-  // Load initial messages when opening a room that hasn't loaded yet
+  // Preload active room when opening chat widget, and clear unread/notifications when viewing chat
   useEffect(() => {
-    if (!shouldConnect || !isOpen || activeView !== "chat") return;
+    if (!shouldConnect || !isOpen) return;
+
+    const bucket = messagesByRoomRef.current[activeRoomKey];
+    if (
+      (!bucket || (!bucket.loaded && !bucket.loading)) &&
+      !inFlightInitialRoomsRef.current.has(activeRoomKey)
+    ) {
+      void loadRoomPage(activeRoomKey, 1, "initial");
+    }
+
+    if (activeView !== "chat") return;
+
     const timer = window.setTimeout(() => {
       setUnreadByRoom((prev) => {
         if (!prev[activeRoomKey]) return prev;
@@ -1111,24 +1189,24 @@ export function useTeamChat({
         }
         return prev.filter((n) => n.roomKey !== activeRoomKey);
       });
-      setMessagesByRoom((prev) => {
-        const bucket = prev[activeRoomKey];
-        if (!bucket || (!bucket.loaded && !bucket.loading)) {
-          void loadRoomPage(activeRoomKey, 1, "initial");
-        }
-        return prev;
-      });
     }, 0);
     return () => window.clearTimeout(timer);
   }, [shouldConnect, isOpen, activeView, activeRoomKey, loadRoomPage]);
 
   const loadOlderMessages = useCallback(
     async (roomKey: string) => {
-      const bucket = messagesByRoom[roomKey];
-      if (!bucket || !bucket.hasNextPage || bucket.loadingMore) return;
+      const bucket = messagesByRoomRef.current[roomKey];
+      if (
+        !bucket ||
+        !bucket.hasNextPage ||
+        bucket.loadingMore ||
+        inFlightOlderRoomsRef.current.has(roomKey)
+      ) {
+        return;
+      }
       await loadRoomPage(roomKey, bucket.pageNumber + 1, "older");
     },
-    [messagesByRoom, loadRoomPage],
+    [loadRoomPage],
   );
 
   const retryLoadRoom = useCallback(
