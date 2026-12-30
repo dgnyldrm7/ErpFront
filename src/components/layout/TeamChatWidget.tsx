@@ -1972,12 +1972,12 @@ export function TeamChatWidget() {
 
   return (
     <>
-      {/* Sağ Üst Minimalist Mesaj Bildirimleri */}
+      {/* Sağ Alt (Chat Üstü) Dikkat Çekici Mesaj Bildirimleri */}
       {chat.notifications.length > 0 ? (
         <div
-          aria-live="polite"
+          aria-live="assertive"
           aria-label="Yeni sohbet mesajları"
-          className="pointer-events-none fixed right-4 top-4 z-[60] flex w-[calc(100vw-2rem)] max-w-[350px] flex-col gap-2"
+          className="pointer-events-none fixed bottom-20 right-4 z-[1300] flex w-[calc(100vw-2rem)] max-w-[360px] flex-col gap-2"
         >
           {chat.notifications.map((notif) => (
             <div
@@ -2001,7 +2001,7 @@ export function TeamChatWidget() {
                   chat.dismissNotification(notif.id);
                 }
               }}
-              className="erp-notif-in pointer-events-auto relative cursor-pointer overflow-hidden rounded-2xl border border-[#e2e8f0] bg-white/95 shadow-[0_10px_30px_-8px_rgba(15,23,42,0.18)] backdrop-blur-md transition-all hover:border-[#25d366]/60 hover:shadow-[0_14px_34px_-8px_rgba(15,23,42,0.22)]"
+              className="erp-notif-in pointer-events-auto relative cursor-pointer overflow-hidden rounded-2xl border border-[#25d366]/45 border-l-4 border-l-[#00a884] bg-white shadow-[0_14px_38px_-10px_rgba(15,23,42,0.28)] transition-all hover:border-[#00a884] hover:shadow-[0_18px_42px_-10px_rgba(15,23,42,0.34)]"
             >
               <div className="flex items-start gap-3 px-3.5 py-3">
                 <div className="relative mt-0.5 shrink-0">
@@ -2024,7 +2024,7 @@ export function TeamChatWidget() {
                     <span
                       className={`inline-flex shrink-0 items-center gap-1 rounded-full px-1.5 py-0.5 text-[10px] ${
                         notif.isDirect
-                          ? "bg-[#25d366]/15 font-semibold text-[#075e54]"
+                          ? "bg-[#25d366]/20 font-semibold text-[#075e54]"
                           : "bg-[#e7f8ee] font-medium text-[#008069]"
                       }`}
                     >
@@ -2035,15 +2035,30 @@ export function TeamChatWidget() {
                     </span>
                   </div>
 
-                  <p className="m-0 mt-0.5 line-clamp-2 text-xs leading-snug text-[#54656f]">
+                  <p className="m-0 mt-0.5 line-clamp-2 text-xs leading-snug text-[#3b4a54]">
                     {notif.content}
                   </p>
 
-                  <div className="mt-1.5 flex items-center justify-between text-[10.5px] text-[#8696a0]">
-                    <span className="truncate">Yanıtlamak için tıklayın</span>
-                    <span className="ml-2 shrink-0 tabular-nums">
-                      {formatTime(notif.sentAtUtc)}
+                  <div className="mt-1.5 flex items-center justify-between gap-2 text-[10.5px] text-[#667781]">
+                    <span className="inline-flex items-center gap-1.5 truncate font-medium text-[#008069]">
+                      <i className="pi pi-bell text-[10px]" />
+                      <span>Yanıtlamak için tıklayın</span>
                     </span>
+                    <div className="flex shrink-0 items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          chat.toggleSound();
+                        }}
+                        className="cursor-pointer rounded border-0 bg-[#f0f2f5] px-1.5 py-0.5 text-[10px] font-semibold text-[#54656f] transition-colors hover:bg-amber-100 hover:text-amber-800"
+                      >
+                        Sessize Al
+                      </button>
+                      <span className="tabular-nums">
+                        {formatTime(notif.sentAtUtc)}
+                      </span>
+                    </div>
                   </div>
                 </div>
               </div>
@@ -2062,7 +2077,7 @@ export function TeamChatWidget() {
 
               <div
                 aria-hidden="true"
-                className="erp-notif-progress h-[2px] w-full bg-[#25d366]"
+                className="erp-notif-progress h-[2.5px] w-full bg-[#25d366]"
               />
             </div>
           ))}
@@ -2240,29 +2255,32 @@ export function TeamChatWidget() {
                   type="button"
                   title={
                     chat.soundEnabled
-                      ? "Bildirim Sesi Açık (Kapat)"
-                      : "Bildirim Sesi Kapalı (Aç)"
+                      ? "Mesaj ses ve bildirimlerini sessize al"
+                      : "Mesaj ses ve bildirimlerini aç"
                   }
                   aria-label={
                     chat.soundEnabled
-                      ? "Bildirim sesini kapat"
-                      : "Bildirim sesini aç"
+                      ? "Mesajları sessize al"
+                      : "Mesaj sesini aç"
                   }
-                  aria-pressed={chat.soundEnabled}
+                  aria-pressed={!chat.soundEnabled}
                   onClick={chat.toggleSound}
-                  className={`flex h-9 w-9 cursor-pointer items-center justify-center rounded-full border-0 transition-colors ${
+                  className={`inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full border-0 px-2.5 text-[11.5px] font-semibold transition-colors ${
                     chat.soundEnabled
-                      ? "bg-transparent text-emerald-50 hover:bg-white/15"
-                      : "bg-white/15 text-emerald-200/80 hover:bg-white/25"
+                      ? "bg-white/12 text-emerald-50 hover:bg-white/22"
+                      : "bg-amber-300 text-slate-900 shadow-xs hover:bg-amber-200"
                   }`}
                 >
                   <i
                     className={
                       chat.soundEnabled
-                        ? "pi pi-volume-up text-sm"
-                        : "pi pi-volume-off text-sm"
+                        ? "pi pi-volume-up text-xs"
+                        : "pi pi-volume-off text-xs"
                     }
                   />
+                  <span className="hidden sm:inline">
+                    {chat.soundEnabled ? "Sessize Al" : "Sessizde"}
+                  </span>
                 </button>
 
                 {canDeleteActiveRoom && (expanded || showRoomHeaderOnMobile) ? (
@@ -2317,6 +2335,28 @@ export function TeamChatWidget() {
                 </div>
               ) : null}
             </div>
+
+            {/* Sessize Alındı Bilgi Şeridi */}
+            {!chat.soundEnabled ? (
+              <div
+                role="status"
+                className="flex shrink-0 items-center justify-between gap-2 border-b border-amber-200/80 bg-amber-50/90 px-3.5 py-1.5 text-[11.5px] font-medium text-amber-900"
+              >
+                <span className="flex min-w-0 items-center gap-1.5">
+                  <i className="pi pi-volume-off shrink-0 text-xs text-amber-700" />
+                  <span className="truncate">
+                    Mesaj ses ve bildirimleri sessize alındı.
+                  </span>
+                </span>
+                <button
+                  type="button"
+                  onClick={chat.toggleSound}
+                  className="shrink-0 cursor-pointer rounded-full border border-amber-300 bg-white px-2.5 py-0.5 text-[11px] font-semibold text-amber-900 transition-colors hover:bg-amber-100"
+                >
+                  Sesi Aç
+                </button>
+              </div>
+            ) : null}
 
             {/* İnternet / Kuyruk / Bağlantı Durum Şeritleri */}
             {!chat.isBrowserOnline ? (
@@ -2428,8 +2468,21 @@ export function TeamChatWidget() {
               chat.totalUnread > 0 ? "erp-wa-pulse" : ""
             }`}
           >
-            <i className="pi pi-comments text-base" />
+            <i
+              className={
+                chat.totalUnread > 0
+                  ? "pi pi-bell erp-bell-ring text-base"
+                  : "pi pi-comments text-base"
+              }
+            />
             <span>Ekip Sohbeti</span>
+            {!chat.soundEnabled ? (
+              <i
+                title="Mesaj bildirimleri sessizde"
+                aria-label="Sessizde"
+                className="pi pi-volume-off text-xs text-white/85"
+              />
+            ) : null}
             <span className="inline-flex items-center gap-1 rounded-full bg-black/15 px-2 py-0.5 text-xs font-semibold text-white tabular-nums">
               <span
                 className={`h-2 w-2 rounded-full ${
@@ -2442,8 +2495,8 @@ export function TeamChatWidget() {
             </span>
 
             {chat.totalUnread > 0 ? (
-              <span className="absolute -right-1 -top-1 flex h-6 min-w-6 items-center justify-center rounded-full border-2 border-white bg-[#ef4444] px-1.5 text-xs font-bold text-white shadow-sm tabular-nums">
-                {chat.totalUnread > 99 ? "99+" : chat.totalUnread}
+              <span className="absolute -right-1.5 -top-2 flex h-6 min-w-6 items-center justify-center rounded-full border-2 border-white bg-[#ef4444] px-1.5 text-[11px] font-bold text-white shadow-sm tabular-nums">
+                {chat.totalUnread > 99 ? "99+ yeni" : `${chat.totalUnread} yeni`}
               </span>
             ) : null}
           </button>

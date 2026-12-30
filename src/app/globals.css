@@ -381,7 +381,35 @@ body {
 
 .erp-notif-progress {
   transform-origin: left center;
-  animation: erpNotifProgress 4.5s linear forwards;
+  animation: erpNotifProgress 7s linear forwards;
+}
+
+@keyframes erpBellRing {
+  0%,
+  100% {
+    transform: rotate(0deg);
+  }
+  15% {
+    transform: rotate(16deg);
+  }
+  30% {
+    transform: rotate(-14deg);
+  }
+  45% {
+    transform: rotate(10deg);
+  }
+  60% {
+    transform: rotate(-8deg);
+  }
+  75% {
+    transform: rotate(4deg);
+  }
+}
+
+.erp-bell-ring {
+  display: inline-block;
+  transform-origin: top center;
+  animation: erpBellRing 1.4s ease-in-out infinite;
 }
 
 /* Modül geçiş katmanı açılış animasyonu */
@@ -453,6 +481,7 @@ body {
   .erp-pill-in,
   .erp-msg-pop,
   .erp-wa-pulse,
+  .erp-bell-ring,
   .erp-notif-in,
   .erp-notif-progress,
   .erp-indeterminate-bar {

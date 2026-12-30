@@ -33,6 +33,7 @@ import {
   getChatSoundEnabled,
   playChatNotificationSound,
   setChatSoundEnabled,
+  unlockAndPlayChatSound,
 } from "@/lib/chatSound";
 import { ensureEndpointUrl } from "@/lib/endpoints";
 import { tokenStore } from "@/lib/tokenStore";
@@ -187,6 +188,7 @@ const MESSAGE_PAGE_SIZE = 50;
 const INITIAL_MIN_USER_MESSAGES = 15;
 const INITIAL_MAX_PAGES = 4;
 const TYPING_TTL_MS = 6_000;
+const NOTIFICATION_DURATION_MS = 7_000;
 
 function sortRooms(rooms: ChatRoomDto[]): ChatRoomDto[] {
   return [...rooms].sort((a, b) => {
@@ -382,7 +384,11 @@ export function useTeamChat({
       soundEnabledRef.current = next;
       setChatSoundEnabled(next);
       if (next) {
-        playChatNotificationSound("soft");
+        unlockAndPlayChatSound("group");
+      } else {
+        notifTimersRef.current.forEach((timer) => window.clearTimeout(timer));
+        notifTimersRef.current.clear();
+        setNotifications([]);
       }
       return next;
     });
@@ -878,9 +884,9 @@ export function useTeamChat({
         isOpenRef.current &&
         activeViewRef.current === "chat" &&
         activeRoomKeyRef.current === message.roomKey;
-      const isTabHidden =
+      const isWindowUnfocused =
         typeof document !== "undefined" &&
-        document.visibilityState === "hidden";
+        (document.visibilityState === "hidden" || !document.hasFocus());
 
       // Only user messages from others trigger unread badges, notifications, and sounds
       if (message.messageType === "User" && !isOwn && !isDuplicate) {
@@ -891,42 +897,68 @@ export function useTeamChat({
           }));
         }
 
-        if (!isViewingThisRoom || isTabHidden) {
-          const item: ChatNotificationItem = {
-            id: message.id,
-            roomKey: message.roomKey,
-            roomName: isDirect
+        // Ses/bildirim sessize alınmışsa pop-up, ses ve tarayıcı bildirimi gösterme
+        if (soundEnabledRef.current) {
+          if (!isViewingThisRoom || isWindowUnfocused) {
+            const roomDisplayName = isDirect
               ? "Özel Mesaj"
-              : matchedRoom?.name ?? "Genel Sohbet",
-            isDirect,
-            senderKey: message.senderUserId ?? message.senderUserName,
-            senderFullName: message.senderFullName,
-            senderRole: message.senderRoles[0] ?? null,
-            content: message.content,
-            sentAtUtc: message.sentAtUtc,
-          };
+              : matchedRoom?.name ?? "Genel Sohbet";
+            const item: ChatNotificationItem = {
+              id: message.id,
+              roomKey: message.roomKey,
+              roomName: roomDisplayName,
+              isDirect,
+              senderKey: message.senderUserId ?? message.senderUserName,
+              senderFullName: message.senderFullName,
+              senderRole: message.senderRoles[0] ?? null,
+              content: message.content,
+              sentAtUtc: message.sentAtUtc,
+            };
 
-          setNotifications((prev) => {
-            if (prev.some((n) => n.id === item.id)) return prev;
-            const next = [...prev, item];
-            return next.length > 3 ? next.slice(next.length - 3) : next;
-          });
+            setNotifications((prev) => {
+              if (prev.some((n) => n.id === item.id)) return prev;
+              const next = [...prev, item];
+              return next.length > 3 ? next.slice(next.length - 3) : next;
+            });
 
-          const existingTimer = notifTimersRef.current.get(item.id);
-          if (existingTimer !== undefined) {
-            window.clearTimeout(existingTimer);
-          }
-          const timer = window.setTimeout(() => {
-            notifTimersRef.current.delete(item.id);
-            setNotifications((prev) => prev.filter((n) => n.id !== item.id));
-          }, 4500);
-          notifTimersRef.current.set(item.id, timer);
+            const existingTimer = notifTimersRef.current.get(item.id);
+            if (existingTimer !== undefined) {
+              window.clearTimeout(existingTimer);
+            }
+            const timer = window.setTimeout(() => {
+              notifTimersRef.current.delete(item.id);
+              setNotifications((prev) => prev.filter((n) => n.id !== item.id));
+            }, NOTIFICATION_DURATION_MS);
+            notifTimersRef.current.set(item.id, timer);
 
-          if (soundEnabledRef.current) {
             playChatNotificationSound(isDirect ? "dm" : "group");
+
+            if (
+              isWindowUnfocused &&
+              typeof Notification !== "undefined" &&
+              Notification.permission === "granted"
+            ) {
+              try {
+                const browserNotif = new Notification(
+                  isDirect
+                    ? `${message.senderFullName} (Özel Mesaj)`
+                    : `${message.senderFullName} · ${roomDisplayName}`,
+                  {
+                    body: message.content,
+                    tag: `erp-chat-${message.roomKey}`,
+                  },
+                );
+                browserNotif.onclick = () => {
+                  window.focus();
+                  browserNotif.close();
+                };
+              } catch {
+                // Ignore Notification constructor errors in restricted contexts
+              }
+            }
+          } else {
+            playChatNotificationSound("soft");
           }
-        } else if (soundEnabledRef.current) {
-          playChatNotificationSound("soft");
         }
       }
     };
@@ -1044,6 +1076,50 @@ export function useTeamChat({
             if (disposed) return;
 
             if (roomsRes.status === "fulfilled") {
+              const prevByKey = new Map(
+                roomsRef.current.map((r) => [r.roomKey, r]),
+              );
+              const missedRooms: ChatRoomDto[] = [];
+              for (const nextRoom of roomsRes.value) {
+                const prevRoom = prevByKey.get(nextRoom.roomKey);
+                if (!prevRoom) continue;
+                const isViewingThis =
+                  isOpenRef.current &&
+                  activeViewRef.current === "chat" &&
+                  activeRoomKeyRef.current === nextRoom.roomKey;
+                if (isViewingThis) continue;
+
+                const prevTs = prevRoom.lastMessageAtUtc
+                  ? Date.parse(prevRoom.lastMessageAtUtc)
+                  : 0;
+                const nextTs = nextRoom.lastMessageAtUtc
+                  ? Date.parse(nextRoom.lastMessageAtUtc)
+                  : 0;
+                if (
+                  nextRoom.messageCount > prevRoom.messageCount ||
+                  nextTs > prevTs
+                ) {
+                  missedRooms.push(nextRoom);
+                }
+              }
+
+              if (missedRooms.length > 0) {
+                setUnreadByRoom((prev) => {
+                  const next = { ...prev };
+                  for (const room of missedRooms) {
+                    const prevRoom = prevByKey.get(room.roomKey);
+                    const delta = prevRoom
+                      ? Math.max(1, room.messageCount - prevRoom.messageCount)
+                      : 1;
+                    next[room.roomKey] = (next[room.roomKey] ?? 0) + delta;
+                  }
+                  return next;
+                });
+                if (soundEnabledRef.current) {
+                  playChatNotificationSound("group");
+                }
+              }
+
               setRooms(sortRooms(roomsRes.value));
             }
             if (presenceRes.status === "fulfilled") {
@@ -1433,6 +1509,26 @@ export function useTeamChat({
     () => Object.values(unreadByRoom).reduce((sum, count) => sum + count, 0),
     [unreadByRoom],
   );
+
+  const baseTitleRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (typeof document === "undefined") return;
+    if (baseTitleRef.current === null) {
+      baseTitleRef.current = document.title.replace(
+        /^\(\d+\)\s+Yeni mesaj\s+•\s+/,
+        "",
+      );
+    }
+    const baseTitle = baseTitleRef.current;
+    document.title =
+      totalUnread > 0 ? `(${totalUnread}) Yeni mesaj • ${baseTitle}` : baseTitle;
+
+    return () => {
+      if (baseTitleRef.current !== null) {
+        document.title = baseTitleRef.current;
+      }
+    };
+  }, [totalUnread]);
 
   const pendingStats = useMemo(() => {
     let queued = 0;

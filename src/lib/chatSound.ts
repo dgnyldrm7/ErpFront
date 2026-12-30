@@ -7,7 +7,7 @@ let unlockBound = false;
 
 function getAudioContext(): AudioContext | null {
   if (typeof window === "undefined") return null;
-  if (sharedCtx) return sharedCtx;
+  if (sharedCtx && sharedCtx.state !== "closed") return sharedCtx;
 
   try {
     const AudioCtx =
@@ -26,7 +26,7 @@ export function ensureChatAudioUnlocked(): void {
   if (typeof window === "undefined" || unlockBound) return;
   unlockBound = true;
 
-  const unlock = () => {
+  const tryResume = () => {
     try {
       const ctx = getAudioContext();
       if (ctx && ctx.state === "suspended") {
@@ -35,12 +35,17 @@ export function ensureChatAudioUnlocked(): void {
     } catch {
       // Ignore browser autoplay restrictions
     }
-    window.removeEventListener("pointerdown", unlock);
-    window.removeEventListener("keydown", unlock);
   };
 
-  window.addEventListener("pointerdown", unlock, { passive: true, once: true });
-  window.addEventListener("keydown", unlock, { passive: true, once: true });
+  window.addEventListener("pointerdown", tryResume, { passive: true });
+  window.addEventListener("click", tryResume, { passive: true });
+  window.addEventListener("keydown", tryResume, { passive: true });
+  window.addEventListener("touchstart", tryResume, { passive: true });
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible") {
+      tryResume();
+    }
+  });
 }
 
 export function getChatSoundEnabled(): boolean {
@@ -74,24 +79,39 @@ function scheduleTone(
   const osc = ctx.createOscillator();
   const gain = ctx.createGain();
 
+  const start = ctx.currentTime + startOffsetSec;
   osc.type = type;
-  osc.frequency.setValueAtTime(freq, ctx.currentTime + startOffsetSec);
+  osc.frequency.setValueAtTime(freq, start);
 
-  gain.gain.setValueAtTime(0.0001, ctx.currentTime + startOffsetSec);
-  gain.gain.linearRampToValueAtTime(
-    peakGain,
-    ctx.currentTime + startOffsetSec + 0.015,
-  );
-  gain.gain.exponentialRampToValueAtTime(
-    0.0001,
-    ctx.currentTime + startOffsetSec + durationSec,
-  );
+  gain.gain.setValueAtTime(0.0001, start);
+  gain.gain.linearRampToValueAtTime(peakGain, start + 0.015);
+  gain.gain.exponentialRampToValueAtTime(0.0001, start + durationSec);
 
   osc.connect(gain);
   gain.connect(ctx.destination);
 
-  osc.start(ctx.currentTime + startOffsetSec);
-  osc.stop(ctx.currentTime + startOffsetSec + durationSec + 0.02);
+  osc.start(start);
+  osc.stop(start + durationSec + 0.025);
+}
+
+function playNow(ctx: AudioContext, kind: ChatSoundKind): void {
+  if (kind === "dm") {
+    // Warm, crisp two-note chime + subtle shimmer (C6 -> E6)
+    scheduleTone(ctx, 1046.5, 0, 0.16, 0.24, "sine");
+    scheduleTone(ctx, 1318.5, 0.09, 0.24, 0.28, "sine");
+    scheduleTone(ctx, 2637.0, 0.09, 0.15, 0.06, "triangle");
+    return;
+  }
+
+  if (kind === "group") {
+    // Clear two-note alert chime (G5 -> B5)
+    scheduleTone(ctx, 784.0, 0, 0.13, 0.18, "sine");
+    scheduleTone(ctx, 987.8, 0.085, 0.18, 0.22, "sine");
+    return;
+  }
+
+  // Gentle pop for messages arriving in the currently focused room
+  scheduleTone(ctx, 880.0, 0, 0.095, 0.1, "sine");
 }
 
 export function playChatNotificationSound(kind: ChatSoundKind = "group"): void {
@@ -99,29 +119,45 @@ export function playChatNotificationSound(kind: ChatSoundKind = "group"): void {
     const ctx = getAudioContext();
     if (!ctx) return;
 
+    if (ctx.state === "running") {
+      playNow(ctx, kind);
+      return;
+    }
+
     if (ctx.state === "suspended") {
-      void ctx.resume().catch(() => undefined);
+      void ctx
+        .resume()
+        .then(() => {
+          if (ctx.state === "running") {
+            playNow(ctx, kind);
+          }
+        })
+        .catch(() => undefined);
     }
-
-    if (kind === "dm") {
-      // Warm, crisp two-note WhatsApp-like chime (C6 -> E6)
-      scheduleTone(ctx, 1046.5, 0, 0.14, 0.11, "sine");
-      scheduleTone(ctx, 1318.5, 0.085, 0.22, 0.13, "sine");
-      scheduleTone(ctx, 2637.0, 0.085, 0.14, 0.025, "triangle");
-      return;
-    }
-
-    if (kind === "group") {
-      // Gentle two-note soft pop (G5 -> B5)
-      scheduleTone(ctx, 784.0, 0, 0.11, 0.075, "sine");
-      scheduleTone(ctx, 987.8, 0.075, 0.15, 0.085, "sine");
-      return;
-    }
-
-    // Ultra-subtle pop for messages arriving in the currently focused room
-    scheduleTone(ctx, 880.0, 0, 0.085, 0.04, "sine");
   } catch {
     // Ignore audio errors on restricted devices
   }
 }
 
+export function unlockAndPlayChatSound(kind: ChatSoundKind = "group"): void {
+  try {
+    const ctx = getAudioContext();
+    if (!ctx) return;
+
+    if (ctx.state === "running") {
+      playNow(ctx, kind);
+      return;
+    }
+
+    void ctx
+      .resume()
+      .then(() => {
+        if (ctx.state === "running") {
+          playNow(ctx, kind);
+        }
+      })
+      .catch(() => undefined);
+  } catch {
+    // Ignore audio errors on restricted devices
+  }
+}
